@@ -21,6 +21,7 @@ class CompanyResource extends JsonResource
             'legal_form_label' => $this->legal_form_label,
             'name' => $this->name,
             'display_name' => $this->display_name,
+            'investor_country_code' => $this->investor_country_code,
             'bin' => $this->bin,
             'registration_date' => $this->registration_date?->toDateString(),
             'region' => $this->whenLoaded('region', fn () => $this->region

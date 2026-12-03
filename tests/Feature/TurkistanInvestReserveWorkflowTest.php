@@ -177,6 +177,10 @@ test('accepting a reserve atomically moves it into accompaniment projects', func
     $accompaniment = reserveFlowUser('turkistan_invest', $region);
     $secondAccompaniment = reserveFlowUser('turkistan_invest', $region);
     $project = reserveFlowProject($attraction, $region);
+    $project->update(['company_id' => Company::factory()->create([
+        'region_id' => $region->id,
+        'investor_country_code' => 'TR',
+    ])->id]);
 
     $this->actingAs($accompaniment)
         ->post(route('project-reserves.accept', $project))
@@ -853,7 +857,7 @@ test('attraction dashboard groups planned projects by investor country', functio
         ));
 });
 
-test('attraction project creation requires a valid investor country', function () {
+test('attraction projects allow an optional country and validate it when supplied', function (array $countryFields) {
     $region = reserveFlowRegion('Елді тексеру ауданы');
     $attraction = reserveFlowUser('turkistan_invest_attraction', $region);
     $payload = [
@@ -865,8 +869,15 @@ test('attraction project creation requires a valid investor country', function (
     ];
 
     $this->actingAs($attraction)
-        ->post(route('investment-projects.store'), $payload)
-        ->assertSessionHasErrors('investor_country_code');
+        ->post(route('investment-projects.store'), [
+            ...$payload,
+            'name' => 'Елі әзірге белгісіз жоба',
+            ...$countryFields,
+        ])
+        ->assertSessionHasNoErrors()->assertRedirect();
+
+    expect(InvestmentProject::where('name', 'Елі әзірге белгісіз жоба')->sole()
+        ->investor_country_code)->toBeNull();
 
     $this->post(route('investment-projects.store'), [
         ...$payload,
@@ -875,9 +886,30 @@ test('attraction project creation requires a valid investor country', function (
 
     $this->post(route('investment-projects.store'), [
         ...$payload,
+        'company_name' => 'Елі кейін толтырылатын компания',
         'investor_country_code' => 'tr',
     ])->assertSessionHasNoErrors()->assertRedirect();
 
-    expect(InvestmentProject::where('name', $payload['name'])->sole()
-        ->investor_country_code)->toBe('TR');
-});
+    $project = InvestmentProject::where('name', $payload['name'])->sole();
+    expect($project->investor_country_code)->toBe('TR');
+
+    $this->put(route('investment-projects.update', $project), [
+        ...$payload,
+        'company_name' => $project->company->name,
+        'investor_country_code' => '',
+    ])->assertSessionHasNoErrors()->assertRedirect();
+
+    expect($project->fresh()->investor_country_code)->toBeNull()
+        ->and($project->fresh()->company->investor_country_code)->toBeNull();
+
+    $this->put(route('investment-projects.update', $project), [
+        ...$payload,
+        'company_name' => $project->company->name,
+    ])->assertSessionHasNoErrors()->assertRedirect();
+    expect($project->fresh()->investor_country_code)->toBeNull();
+})->with([
+    'omitted country' => [[]],
+    'null country' => [['investor_country_code' => null]],
+    'empty country' => [['investor_country_code' => '']],
+    'company name without country' => [['company_name' => 'Әзірге елі белгісіз компания']],
+]);

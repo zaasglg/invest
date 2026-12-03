@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 class Company extends Model
 {
@@ -30,6 +31,7 @@ class Company extends Model
     protected $fillable = [
         'legal_form',
         'name',
+        'investor_country_code',
         'bin',
         'registration_date',
         'region_id',
@@ -59,6 +61,34 @@ class Company extends Model
         return [
             'registration_date' => 'date',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (Company $company): void {
+            if ($company->isDirty('investor_country_code')) {
+                $country = strtoupper(trim((string) $company->investor_country_code));
+                $company->investor_country_code = $country !== '' ? $country : null;
+            }
+        });
+
+        static::saved(function (Company $company): void {
+            $changes = [];
+
+            if ($company->wasChanged(['name', 'legal_form'])) {
+                $changes['company_name'] = $company->display_name;
+            }
+
+            if ($company->wasChanged('investor_country_code')) {
+                $changes['investor_country_code'] = $company->investor_country_code;
+            }
+
+            if ($changes !== []) {
+                DB::table('investment_projects')
+                    ->where('company_id', $company->id)
+                    ->update([...$changes, 'updated_at' => now()]);
+            }
+        });
     }
 
     public function getDisplayNameAttribute(): string

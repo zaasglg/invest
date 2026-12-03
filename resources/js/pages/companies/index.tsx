@@ -33,11 +33,13 @@ import {
     TableRow,
 } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
+import { investorCountryLabel } from '@/lib/investor-countries';
 import type { PaginatedData } from '@/types';
 
 interface Company {
     id: number;
     name: string;
+    investor_country_code?: string | null;
     display_name: string;
     legal_form_label: string;
     bin: string | null;
@@ -256,6 +258,12 @@ export default function Index({
                                         <p className="mt-1 text-xs text-gray-500">
                                             {company.legal_form_label} ·{' '}
                                             {company.status_label}
+                                        </p>
+                                        <p className="mt-1 text-xs text-gray-500">
+                                            Инвестор елі:{' '}
+                                            {investorCountryLabel(
+                                                company.investor_country_code,
+                                            )}
                                         </p>
                                     </TableCell>
                                     <TableCell className="font-mono text-xs">

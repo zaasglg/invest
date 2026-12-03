@@ -19,6 +19,7 @@ use App\Services\ProjectAttractionHandoverService;
 use App\Services\ProjectAttractionHistoryService;
 use App\Services\ProjectAttractionReportService;
 use App\Services\ProjectAttractionService;
+use App\Services\ProjectCompanyService;
 use App\Services\ProjectExecutorAssignmentService;
 use App\Services\ProjectPassportSummaryService;
 use App\Services\ProjectProductionService;
@@ -577,6 +578,7 @@ class InvestmentProjectController extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
+            'company_name' => 'nullable|string|max:255',
             'current_status' => 'nullable|string',
             'jobs_count' => 'nullable|integer|min:0|max:2000000000',
             'region_id' => [
@@ -612,9 +614,6 @@ class InvestmentProjectController extends Controller
             ...ProjectPlanningInput::rules($request),
             ...ProjectAttractionDetailRules::rules(),
             'investor_country_code' => [
-                Rule::requiredIf(
-                    $isPlanned && $user?->isTurkistanInvestAttraction()
-                ),
                 'nullable',
                 'string',
                 'size:2',
@@ -639,7 +638,6 @@ class InvestmentProjectController extends Controller
             'project_type_ids.required_without' => 'Кемінде бір жоба түрін таңдаңыз.',
             'project_type_ids.min' => 'Кемінде бір жоба түрін таңдаңыз.',
             'project_type_ids.*.exists' => 'Таңдалған жоба түрі табылмады.',
-            'investor_country_code.required' => 'Инвестор елін таңдаңыз.',
             'investor_country_code.in' => 'Таңдалған инвестор елі жарамсыз.',
         ]);
 
@@ -660,19 +658,6 @@ class InvestmentProjectController extends Controller
             $plannedProduction
         );
         $this->production->assertNewPlansAreComplete($plannedProduction);
-
-        $company = Company::query()
-            ->active()
-            ->profileComplete()
-            ->find($validated['company_id']);
-
-        if ($validated['company_id'] !== null && ! $company) {
-            throw ValidationException::withMessages([
-                'company_id' => 'Компания белсенді және ақпараты толық болуы керек.',
-            ]);
-        }
-
-        $validated['company_name'] = $company?->display_name;
 
         $projectTypeIds = $this->normalizeProjectTypeIds($validated);
         $validated['project_type_id'] = $projectTypeIds[0] ?? null;
@@ -730,6 +715,7 @@ class InvestmentProjectController extends Controller
             $izIds,
             $promZoneIds
         ): InvestmentProject {
+            $validated = app(ProjectCompanyService::class)->prepare($validated, auth()->user());
             $project = InvestmentProject::create($validated);
 
             $this->production->syncPlans($project, $plannedProduction);
@@ -1399,6 +1385,7 @@ class InvestmentProjectController extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
+            'company_name' => 'nullable|string|max:255',
             'current_status' => 'nullable|string',
             'jobs_count' => 'nullable|integer|min:0|max:2000000000',
             'region_id' => [
@@ -1434,9 +1421,6 @@ class InvestmentProjectController extends Controller
             ...ProjectPlanningInput::rules($request),
             ...ProjectAttractionDetailRules::rules(),
             'investor_country_code' => [
-                Rule::requiredIf(
-                    $isPlanned && $user?->isTurkistanInvestAttraction()
-                ),
                 'nullable',
                 'string',
                 'size:2',
@@ -1462,7 +1446,6 @@ class InvestmentProjectController extends Controller
             'project_type_ids.required_without' => 'Кемінде бір жоба түрін таңдаңыз.',
             'project_type_ids.min' => 'Кемінде бір жоба түрін таңдаңыз.',
             'project_type_ids.*.exists' => 'Таңдалған жоба түрі табылмады.',
-            'investor_country_code.required' => 'Инвестор елін таңдаңыз.',
             'investor_country_code.in' => 'Таңдалған инвестор елі жарамсыз.',
         ]);
 
@@ -1471,7 +1454,8 @@ class InvestmentProjectController extends Controller
             : null;
 
         $validated = app(ProjectAttractionHandoverService::class)->prepare($validated, $user, $investmentProject);
-        $validated['company_id'] ??= null;
+        $validated['company_id'] ??= $isPlanned && ! $request->exists('company_id')
+            ? $investmentProject->company_id : null;
 
         $hasPlannedProduction = array_key_exists(
             'planned_production',
@@ -1507,21 +1491,6 @@ class InvestmentProjectController extends Controller
                 $plannedProduction
             );
         }
-
-        $company = Company::find($validated['company_id']);
-        $keepsCurrentCompany = (int) $investmentProject->company_id
-            === (int) $company?->id;
-
-        if ($validated['company_id'] !== null && (! $company
-            || (! $keepsCurrentCompany
-                && ($company->status !== 'active'
-                    || ! $company->is_profile_complete)))) {
-            throw ValidationException::withMessages([
-                'company_id' => 'Тек белсенді және ақпараты толық компанияны таңдаңыз.',
-            ]);
-        }
-
-        $validated['company_name'] = $company?->display_name;
 
         $projectTypeIds = $this->normalizeProjectTypeIds($validated);
         $validated['project_type_id'] = $projectTypeIds[0] ?? null;
@@ -1586,16 +1555,14 @@ class InvestmentProjectController extends Controller
             $promZoneIds,
             $activityBefore
         ): void {
-            $lockedProject = InvestmentProject::query()->lockForUpdate()->findOrFail($investmentProject->id);
+            $lockedProject = app(ProjectCompanyService::class)->lockProjectWithCompanies(
+                $investmentProject, $validated['company_id'] !== null ? (int) $validated['company_id'] : null
+            );
+            $investmentProject->setRawAttributes($lockedProject->getAttributes(), true);
+            $investmentProject->unsetRelations();
             $validated = app(ProjectAttractionHandoverService::class)->prepare($validated, auth()->user(), $lockedProject);
 
-            if (($lockedProject->status !== 'plan' || $validated['status'] !== 'plan')
-                && array_key_exists('investor_country_code', $validated)
-                && $validated['investor_country_code'] !== $lockedProject->investor_country_code) {
-                throw ValidationException::withMessages([
-                    'investor_country_code' => 'Инвестор елін тек жоспарлау мәртебесіндегі жобада өзгертуге болады.',
-                ]);
-            }
+            $validated = app(ProjectCompanyService::class)->prepare($validated, auth()->user(), $lockedProject);
 
             ProjectParticipantRules::assertActiveAssignmentsRetained(
                 $lockedProject, $curatorIds, $validated['company_id']
@@ -1690,6 +1657,7 @@ class InvestmentProjectController extends Controller
         return [
             'name' => $project->name,
             'company_name' => $project->company_name,
+            'investor_country_code' => $project->investor_country_code,
             'current_status' => $project->current_status,
             'jobs_count' => $project->jobs_count,
             'planned_production' => $this->production
@@ -1744,6 +1712,7 @@ class InvestmentProjectController extends Controller
         return [
             'name' => 'Жоба атауы',
             'company_name' => 'Компания',
+            'investor_country_code' => 'Инвестор елі',
             'current_status' => 'Ағымдағы жағдай',
             'jobs_count' => 'Жұмыс орындары',
             'planned_production' => 'Жоспарлы өндіріс',

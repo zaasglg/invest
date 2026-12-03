@@ -3,6 +3,7 @@
 use App\Models\Company;
 use App\Models\InvestmentProject;
 use App\Models\KpiLog;
+use App\Models\ProjectType;
 use App\Models\Region;
 use App\Models\Role;
 use App\Models\User;
@@ -65,6 +66,14 @@ test('direction colleagues can manage projects and the audit identifies the actu
     $colleague = hardenedProjectUser('invest', ['invest_sub_role' => $direction]);
     $status = $direction === 'turkistan_invest' ? 'implementation' : 'plan';
     $project = hardenedProject($owner, status: $status);
+    $operationalFields = [];
+    if ($status !== 'plan') {
+        $company = Company::factory()->create(['region_id' => $project->region_id]);
+        $type = ProjectType::create(['name' => 'Access test type']);
+        $project->update(['company_id' => $company->id]);
+        $project->projectTypes()->attach($type);
+        $operationalFields = ['company_id' => $company->id, 'project_type_ids' => [$type->id]];
+    }
     $this->actingAs($colleague)->get(route('investment-projects.show', $project))
         ->assertOk()->assertInertia(fn (Assert $page) => $page->where('canManageProject', true));
     $this->get(route('investment-projects.edit', $project))->assertOk();
@@ -72,6 +81,7 @@ test('direction colleagues can manage projects and the audit identifies the actu
         'name' => 'Updated by a direction colleague', 'region_id' => $project->region_id,
         'status' => $status, 'attraction_stage' => 'potential', 'total_investment' => 100,
         'investor_country_code' => $status === 'plan' ? 'TR' : null,
+        ...$operationalFields,
     ])->assertRedirect()->assertSessionHasNoErrors();
 
     $project->refresh();

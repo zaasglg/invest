@@ -10,6 +10,7 @@ import {
     X,
 } from 'lucide-react';
 import type { ChangeEvent, FormEvent } from 'react';
+import InvestorCountrySelect from '@/components/investment-projects/investor-country-select';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -47,6 +48,7 @@ export interface CompanyFormValue {
     id?: number;
     legal_form?: string;
     name?: string;
+    investor_country_code?: string | null;
     bin?: string | null;
     registration_date?: string | null;
     region_id?: number | null;
@@ -93,6 +95,7 @@ export default function CompanyForm({
         useForm({
             legal_form: company?.legal_form || 'too',
             name: company?.name || '',
+            investor_country_code: company?.investor_country_code || '',
             bin: company?.bin || '',
             registration_date: company?.registration_date
                 ? company.registration_date.slice(0, 10)
@@ -254,6 +257,16 @@ export default function CompanyForm({
                         </p>
                         {fieldError('name')}
                     </div>
+
+                    <InvestorCountrySelect
+                        value={data.investor_country_code}
+                        onChange={(value) => {
+                            setData('investor_country_code', value);
+                            clearErrors('investor_country_code');
+                        }}
+                        error={errors.investor_country_code}
+                        description="Компанияның инвестор елін таңдаңыз. Өзгеріс осы компанияға байланысты жобаларда да көрсетіледі."
+                    />
 
                     <div className="space-y-2">
                         <Label htmlFor="bin">БСН / БИН *</Label>

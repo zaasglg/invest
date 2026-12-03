@@ -72,6 +72,18 @@ class InvestmentProject extends Model
     protected static function booted(): void
     {
         static::saving(function (InvestmentProject $project) {
+            if ($project->isDirty('company_id') && $project->company_id !== null) {
+                $company = Company::query()->find($project->company_id);
+
+                if ($company) {
+                    $project->company_name = $company->display_name;
+
+                    if ($company->investor_country_code !== null) {
+                        $project->investor_country_code = $company->investor_country_code;
+                    }
+                }
+            }
+
             if ($project->status === 'plan' && $project->planning_started_at === null) {
                 $project->planning_started_at = now();
             }

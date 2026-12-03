@@ -5,10 +5,12 @@ export default function InvestmentAmountInput({
     value,
     onValueChange,
     error,
+    required = true,
 }: {
     value: string;
     onValueChange: (value: string) => void;
     error?: string;
+    required?: boolean;
 }) {
     return (
         <div className="flex flex-col gap-2">
@@ -16,14 +18,21 @@ export default function InvestmentAmountInput({
                 htmlFor="total_investment"
                 className="text-xs font-medium tracking-wide text-gray-500 uppercase"
             >
-                Жалпы инвестиция <span className="text-red-500">*</span>
+                Жалпы инвестиция{' '}
+                {required ? (
+                    <span className="text-red-500">*</span>
+                ) : (
+                    <span className="font-normal text-gray-400 normal-case">
+                        (міндетті емес)
+                    </span>
+                )}
             </Label>
             <div className="relative">
                 <Input
                     id="total_investment"
                     aria-label="Жалпы инвестиция сомасы"
                     aria-invalid={Boolean(error)}
-                    aria-required="true"
+                    aria-required={required}
                     type="number"
                     min="0"
                     step="0.01"

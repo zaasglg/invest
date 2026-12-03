@@ -17,6 +17,7 @@ interface Props {
     error?: string;
     required?: boolean;
     disabled?: boolean;
+    description?: string;
 }
 
 const normalizeSearch = (value: string) =>
@@ -28,6 +29,7 @@ export default function InvestorCountrySelect({
     error,
     required = false,
     disabled = false,
+    description,
 }: Props) {
     const selectedCountry = findInvestorCountry(value);
     const [query, setQuery] = useState(selectedCountry?.label ?? '');
@@ -184,9 +186,10 @@ export default function InvestorCountrySelect({
             )}
 
             <p className="text-xs leading-relaxed text-slate-500">
-                {disabled
-                    ? 'Инвестор елін тек жоспарлау мәртебесінде өзгертуге болады.'
-                    : 'Жобаға инвестиция тартылатын негізгі елді таңдаңыз.'}
+                {description ??
+                    (disabled
+                        ? 'Инвестор елін тек жоспарлау мәртебесінде өзгертуге болады.'
+                        : 'Жобаға инвестиция тартылатын негізгі елді таңдаңыз.')}
             </p>
             <InputError id="investor-country-error" message={error} />
         </div>

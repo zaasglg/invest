@@ -21,6 +21,7 @@ import Pagination from '@/components/pagination';
 import { Button } from '@/components/ui/button';
 import { PageContainer } from '@/components/ui/page';
 import AppLayout from '@/layouts/app-layout';
+import { investorCountryLabel } from '@/lib/investor-countries';
 import { formatProjectTypeNames } from '@/lib/project-types';
 import { formatMoneyCompact } from '@/lib/utils';
 import * as companiesRoutes from '@/routes/companies';
@@ -29,6 +30,7 @@ import type { PaginatedData } from '@/types';
 interface Company {
     id: number;
     name: string;
+    investor_country_code?: string | null;
     display_name: string;
     legal_form_label: string;
     bin: string | null;
@@ -261,8 +263,8 @@ export default function Show({
                                 Компанияны толықтыру қажет
                             </p>
                             <p className="mt-1">
-                                Жаңа жобаға таңдау үшін міндетті реквизиттерін
-                                толықтырыңыз.
+                                Жобаны жоспарлаудан басқа мәртебеге өткізу үшін
+                                компанияның міндетті реквизиттерін толықтырыңыз.
                             </p>
                         </div>
                     </div>
@@ -320,6 +322,12 @@ export default function Show({
                                 <Value
                                     label="Ресми атауы"
                                     value={company.name}
+                                />
+                                <Value
+                                    label="Инвестор елі"
+                                    value={investorCountryLabel(
+                                        company.investor_country_code,
+                                    )}
                                 />
                                 <Value
                                     label="Заңды нысаны"

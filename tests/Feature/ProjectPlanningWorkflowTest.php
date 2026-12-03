@@ -76,7 +76,7 @@ function planningFlowPayload(InvestmentProject $project, array $overrides = []):
     ];
 }
 
-test('planned projects keep optional company data but require a single investment amount', function () {
+test('planned projects keep optional company data and preserve a supplied investment amount', function () {
     $manager = planningFlowUser();
     $district = planningFlowDistrict();
     $payload = [
@@ -146,7 +146,7 @@ test('single investment amounts preserve zero decimals and large values', functi
     'large amount' => '3500000000.50',
 ]);
 
-test('planned investment amounts reject empty negative and nonnumeric values', function (mixed $amount) {
+test('planned investment amounts reject negative and nonnumeric values', function (mixed $amount) {
     $district = planningFlowDistrict();
     $this->actingAs(planningFlowUser())->post(route('investment-projects.store'), [
         'name' => 'Missing investment amount',
@@ -154,7 +154,45 @@ test('planned investment amounts reject empty negative and nonnumeric values', f
         'status' => 'plan',
         'total_investment' => $amount,
     ])->assertSessionHasErrors('total_investment');
-})->with([null, '', '-1', 'invalid']);
+})->with(['-1', 'invalid']);
+
+test('planned projects can be created and edited without an investment amount', function (mixed $amount) {
+    $manager = planningFlowUser();
+    $district = planningFlowDistrict();
+    $payload = [
+        'name' => 'Сомасы кейін анықталатын жоба',
+        'region_id' => $district->id,
+        'status' => 'plan',
+        'total_investment' => $amount,
+    ];
+
+    $this->actingAs($manager)->post(route('investment-projects.store'), $payload)
+        ->assertSessionHasNoErrors()->assertRedirect();
+
+    $project = InvestmentProject::where('name', $payload['name'])->sole();
+    expect($project->total_investment)->toBeNull();
+
+    $this->put(route('investment-projects.update', $project), [
+        ...$payload,
+        'total_investment' => '0',
+    ])->assertSessionHasNoErrors()->assertRedirect();
+    expect($project->fresh()->total_investment)->toBe('0.00');
+
+    $this->put(route('investment-projects.update', $project), $payload)
+        ->assertSessionHasNoErrors()->assertRedirect();
+    expect($project->fresh()->total_investment)->toBeNull();
+})->with([null, '']);
+
+test('a planned project can omit the investment field entirely', function () {
+    $district = planningFlowDistrict();
+    $this->actingAs(planningFlowUser())->post(route('investment-projects.store'), [
+        'name' => 'Белгісіз инвестиция',
+        'region_id' => $district->id,
+        'status' => 'plan',
+    ])->assertSessionHasNoErrors()->assertRedirect();
+
+    expect(InvestmentProject::where('name', 'Белгісіз инвестиция')->sole()->total_investment)->toBeNull();
+});
 
 test('obsolete investment classifications cannot erase the submitted amount', function () {
     $manager = planningFlowUser();
@@ -183,8 +221,8 @@ test('obsolete investment classifications cannot erase the submitted amount', fu
     $this->put(route('investment-projects.update', $project), planningFlowPayload($project, [
         'investment_amount_type' => 'unknown',
         'total_investment' => null,
-    ]))->assertSessionHasErrors('total_investment');
-    expect($project->fresh()->total_investment)->toBe('7800000000.75');
+    ]))->assertSessionHasNoErrors()->assertRedirect();
+    expect($project->fresh()->total_investment)->toBeNull();
 });
 
 test('other project statuses require company type and an investment amount', function (string $status) {
