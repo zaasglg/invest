@@ -134,6 +134,7 @@ export type InvestmentApplication = {
     company_name: string | null;
     company_bin: string | null;
     company_registration_date: string | null;
+    company_registration_location?: string | null;
     company_region_id: number | null;
     director_full_name: string | null;
     contact_person?: string | null;

@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\CompanyRequest;
 use App\Models\Company;
-use App\Models\Region;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\CompanyAccessService;
@@ -84,7 +83,6 @@ class CompanyController extends Controller
                     fn ($incompleteQuery) => $incompleteQuery
                         ->whereNull('bin')
                         ->orWhereNull('registration_date')
-                        ->orWhereNull('region_id')
                         ->orWhereNull('activity_type')
                         ->orWhereNull('director_full_name')
                         ->orWhereNull('phone')
@@ -257,11 +255,6 @@ class CompanyController extends Controller
     private function formOptions(): array
     {
         return [
-            'regions' => Region::query()
-                ->select('id', 'name', 'type', 'parent_id')
-                ->where('type', 'district')
-                ->orderBy('sort_order')
-                ->get(),
             'legalForms' => Company::LEGAL_FORMS,
             'statuses' => Company::STATUSES,
         ];

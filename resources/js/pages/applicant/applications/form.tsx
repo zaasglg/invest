@@ -56,7 +56,6 @@ import type {
 type Props = {
     application: InvestmentApplication | null;
     zone: ApplicantZone;
-    regions: { id: number; name: string }[];
     legalForms: Record<string, string>;
     projectTypes: ProjectTypeOption[];
     applicationKinds: Record<string, string>;
@@ -76,6 +75,7 @@ type CompanyFormData = {
     name: string;
     bin: string;
     registration_date?: string | null;
+    registration_location?: string | null;
     region_id?: number | null;
     region?: { id: number; name: string } | null;
     activity_type?: string | null;
@@ -119,7 +119,6 @@ const infrastructureFields = [
 export default function ApplicationForm({
     application,
     zone,
-    regions,
     legalForms,
     projectTypes,
     applicationKinds,
@@ -169,9 +168,13 @@ export default function ApplicationForm({
             application?.company_registration_date?.slice(0, 10) ??
             company?.registration_date?.slice(0, 10) ??
             '',
-        company_region_id: String(
-            application?.company_region_id ?? company?.region_id ?? '',
-        ),
+        company_registration_location: application
+            ? application.company_registration_location !== undefined
+                ? (application.company_registration_location ?? '')
+                : (application.company_region?.name ?? '')
+            : company?.registration_location !== undefined
+              ? (company.registration_location ?? '')
+              : (company?.region?.name ?? ''),
         director_full_name:
             application?.director_full_name ??
             company?.director_full_name ??
@@ -312,7 +315,10 @@ export default function ApplicationForm({
                 'company_registration_date',
                 found.registration_date?.slice(0, 10) ?? '',
             );
-            form.setData('company_region_id', String(found.region_id ?? ''));
+            form.setData(
+                'company_registration_location',
+                found.registration_location ?? '',
+            );
             form.setData('director_full_name', found.director_full_name ?? '');
             form.setData('legal_address', found.legal_address ?? '');
             setCompanyLocked(true);
@@ -882,7 +888,7 @@ export default function ApplicationForm({
                                                     '',
                                                 );
                                                 form.setData(
-                                                    'company_region_id',
+                                                    'company_registration_location',
                                                     '',
                                                 );
                                                 form.setData(
@@ -986,31 +992,32 @@ export default function ApplicationForm({
                                 />
                             </Field>
                             <Field
-                                htmlFor="company_region_id"
-                                label="Тіркелген аудан"
-                                error={form.errors.company_region_id}
+                                htmlFor="company_registration_location"
+                                label="Тіркелген қала/өңір (міндетті емес)"
+                                error={
+                                    form.errors.company_registration_location
+                                }
                             >
-                                <Select
-                                    value={form.data.company_region_id}
-                                    disabled={companyLocked}
-                                    onValueChange={(value) =>
-                                        form.setData('company_region_id', value)
+                                <Input
+                                    id="company_registration_location"
+                                    name="company_registration_location"
+                                    value={
+                                        form.data.company_registration_location
                                     }
-                                >
-                                    <SelectTrigger id="company_region_id">
-                                        <SelectValue placeholder="Таңдаңыз" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {regions.map((region) => (
-                                            <SelectItem
-                                                key={region.id}
-                                                value={String(region.id)}
-                                            >
-                                                {region.name}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                                    aria-invalid={Boolean(
+                                        form.errors
+                                            .company_registration_location,
+                                    )}
+                                    disabled={companyLocked}
+                                    maxLength={255}
+                                    placeholder="Мысалы: Шанхай қаласы"
+                                    onChange={(event) =>
+                                        form.setData(
+                                            'company_registration_location',
+                                            event.target.value,
+                                        )
+                                    }
+                                />
                             </Field>
                             <Field
                                 htmlFor="director_full_name"

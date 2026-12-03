@@ -9,7 +9,6 @@ use App\Models\InvestmentApplication;
 use App\Models\InvestmentApplicationDocument;
 use App\Models\InvestmentProject;
 use App\Models\ProjectType;
-use App\Models\Region;
 use App\Services\InvestmentApplicationDocumentService;
 use App\Services\InvestmentApplicationWorkflowService;
 use App\Services\ZoneCapacityService;
@@ -312,10 +311,6 @@ class ApplicantInvestmentApplicationController extends Controller
         $role = $user->roleModel?->name;
 
         return [
-            'regions' => Region::query()
-                ->where('type', 'district')
-                ->orderBy('sort_order')
-                ->get(['id', 'name']),
             'legalForms' => Company::LEGAL_FORMS,
             'projectTypes' => ProjectType::query()
                 ->orderBy('name')
@@ -408,6 +403,7 @@ class ApplicantInvestmentApplicationController extends Controller
             'name' => $company->name,
             'bin' => $company->bin,
             'registration_date' => $company->registration_date?->format('Y-m-d'),
+            'registration_location' => $company->registration_location,
             'region_id' => $company->region_id,
             'region' => $company->region?->only(['id', 'name']),
             'activity_type' => $company->activity_type,

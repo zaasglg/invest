@@ -1,12 +1,16 @@
 <?php
 
 use App\Models\Company;
+use App\Models\IndustrialZone;
+use App\Models\InvestmentApplication;
 use App\Models\InvestmentProject;
 use App\Models\ProjectIssue;
 use App\Models\ProjectTask;
 use App\Models\ProjectType;
+use App\Models\PromZone;
 use App\Models\Region;
 use App\Models\Role;
+use App\Models\Sez;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -306,6 +310,48 @@ test('oblast akim receives scoped management and niche analytics', function () {
             )
         );
 });
+
+test('application funnel follows the target zone district instead of company registration', function (string $zoneClass) {
+    $oblast = createOblastAnalyticsRegion('Өтінім қабылдайтын облыс');
+    $district = createOblastAnalyticsRegion('Жоба орналасатын аудан', $oblast);
+    $outsideOblast = createOblastAnalyticsRegion('Басқа облыс');
+    $outsideDistrict = createOblastAnalyticsRegion('Басқа аудан', $outsideOblast);
+    $akim = createOblastAnalyticsUser('akim', $oblast);
+    $applicant = createOblastAnalyticsUser('applicant');
+    $insideZone = $zoneClass::create([
+        'name' => 'Облыстағы жоба аймағы', 'region_id' => $district->id,
+        'total_area' => 100, 'status' => 'active',
+    ]);
+    $outsideZone = $zoneClass::create([
+        'name' => 'Басқа облыстағы жоба аймағы', 'region_id' => $outsideDistrict->id,
+        'total_area' => 100, 'status' => 'active',
+    ]);
+
+    foreach ([
+        [$insideZone, null, 'Шанхай қаласы', 'submitted', 100, 1],
+        [$insideZone, $outsideDistrict->id, $outsideDistrict->name, 'under_review', 200, 2],
+        [$outsideZone, $district->id, $district->name, 'rejected', 9000, 90],
+    ] as $index => [$zone, $companyRegion, $registrationLocation, $status, $investment, $jobs]) {
+        InvestmentApplication::create([
+            'application_number' => 'FUNNEL-'.($index + 1),
+            'user_id' => $applicant->id,
+            'zoneable_type' => $zoneClass, 'zoneable_id' => $zone->id,
+            'project_name' => 'Аймаққа бағытталған өтінім '.($index + 1),
+            'company_region_id' => $companyRegion,
+            'company_registration_location' => $registrationLocation,
+            'status' => $status, 'investment_amount' => $investment, 'jobs_count' => $jobs,
+        ]);
+    }
+
+    $this->actingAs($akim)->get(route('akim.analytics'))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('analytics.application_funnel.total', 2)
+            ->where('analytics.application_funnel.investment', 300)
+            ->where('analytics.application_funnel.jobs', 3)
+            ->where('analytics.application_funnel.statuses.submitted', 1)
+            ->where('analytics.application_funnel.statuses.under_review', 1)
+            ->missing('analytics.application_funnel.statuses.rejected'));
+})->with([Sez::class, IndustrialZone::class, PromZone::class]);
 
 test('legacy planned production money does not affect analytics quality', function () {
     $data = seedOblastAnalyticsScenario();

@@ -34,6 +34,7 @@ class SubmitInvestmentApplicationRequest extends InvestmentApplicationRequest
             'company_registration_date' => $application
                 ->company_registration_date?->format('Y-m-d'),
             'company_region_id' => $application->company_region_id,
+            'company_registration_location' => $application->company_registration_location,
             'director_full_name' => $application->director_full_name,
             'contact_person' => $application->contact_person,
             'contact_phone' => $application->contact_phone,

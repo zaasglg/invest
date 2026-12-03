@@ -40,6 +40,7 @@ interface Company {
     id: number;
     name: string;
     investor_country_code?: string | null;
+    registration_location?: string | null;
     display_name: string;
     legal_form_label: string;
     bin: string | null;
@@ -231,7 +232,7 @@ export default function Index({
                         <TableRow>
                             <TableHead>Компания</TableHead>
                             <TableHead>БСН/БИН</TableHead>
-                            <TableHead>Өңір / Басшы</TableHead>
+                            <TableHead>Қала/өңір / Басшы</TableHead>
                             <TableHead>Карточка</TableHead>
                             <TableHead>Жобалар</TableHead>
                             <TableHead>Әрекет</TableHead>
@@ -271,8 +272,11 @@ export default function Index({
                                     </TableCell>
                                     <TableCell>
                                         <p>
-                                            {company.region?.name ||
-                                                'Өңір толтырылмаған'}
+                                            {(company.registration_location ===
+                                            undefined
+                                                ? company.region?.name
+                                                : company.registration_location) ||
+                                                'Қала/өңір толтырылмаған'}
                                         </p>
                                         <p className="mt-1 text-xs text-gray-500">
                                             {company.director_full_name ||

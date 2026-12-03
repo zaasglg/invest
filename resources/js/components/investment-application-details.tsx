@@ -280,8 +280,13 @@ export default function InvestmentApplicationDetails({
                         )}
                     />
                     <Detail
-                        label="Тіркелген аудан"
-                        value={application.company_region?.name}
+                        label="Тіркелген қала/өңір"
+                        value={
+                            application.company_registration_location !==
+                            undefined
+                                ? application.company_registration_location
+                                : application.company_region?.name
+                        }
                     />
                     <Detail
                         label="Басшы"

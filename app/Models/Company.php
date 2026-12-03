@@ -34,6 +34,7 @@ class Company extends Model
         'investor_country_code',
         'bin',
         'registration_date',
+        'registration_location',
         'region_id',
         'activity_type',
         'director_full_name',
@@ -123,7 +124,6 @@ class Company extends Model
     {
         return $this->bin !== null
             && $this->registration_date !== null
-            && $this->region_id !== null
             && filled($this->activity_type)
             && filled($this->director_full_name)
             && filled($this->phone)
@@ -135,7 +135,6 @@ class Company extends Model
         return $query
             ->whereNotNull('bin')
             ->whereNotNull('registration_date')
-            ->whereNotNull('region_id')
             ->whereNotNull('activity_type')
             ->whereNotNull('director_full_name')
             ->whereNotNull('phone')

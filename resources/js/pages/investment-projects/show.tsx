@@ -131,6 +131,7 @@ interface CompanySummary {
     id: number;
     display_name: string;
     investor_country_code?: string | null;
+    registration_location?: string | null;
     is_profile_complete?: boolean;
     bin: string | null;
     activity_type: string | null;
@@ -532,6 +533,10 @@ export default function Show({
         ['prokuror', 'akim', 'zamakim'].includes(currentRoleName);
     const companyInvestorCountry =
         project.company?.investor_country_code ?? project.investor_country_code;
+    const companyRegistrationLocation =
+        project.company?.registration_location === undefined
+            ? project.company?.region?.name
+            : project.company.registration_location;
     const hasIncompleteCompany =
         !project.company || project.company.is_profile_complete === false;
     const projectIsActive = !project.is_archived && !project.is_deleted;
@@ -1497,12 +1502,11 @@ export default function Show({
                                                             }
                                                         </span>
                                                     )}
-                                                    {project.company.region && (
+                                                    {companyRegistrationLocation && (
                                                         <span>
-                                                            Өңір:{' '}
+                                                            Тіркелген қала/өңір:{' '}
                                                             {
-                                                                project.company
-                                                                    .region.name
+                                                                companyRegistrationLocation
                                                             }
                                                         </span>
                                                     )}

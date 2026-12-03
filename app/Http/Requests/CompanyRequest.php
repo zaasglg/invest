@@ -57,6 +57,11 @@ class CompanyRequest extends FormRequest
             $normalized['investor_country_code'] = $country !== '' ? $country : null;
         }
 
+        if (is_string($this->input('registration_location'))) {
+            $location = trim($this->input('registration_location'));
+            $normalized['registration_location'] = $location !== '' ? $location : null;
+        }
+
         $this->merge($normalized);
     }
 
@@ -89,7 +94,8 @@ class CompanyRequest extends FormRequest
                 Rule::unique('companies', 'bin')->ignore($company?->id),
             ],
             'registration_date' => 'required|date|before_or_equal:today',
-            'region_id' => 'required|integer|exists:regions,id',
+            'registration_location' => 'nullable|string|max:255',
+            'region_id' => 'nullable|integer|exists:regions,id',
             'activity_type' => 'required|string|max:255',
             'director_full_name' => 'required|string|max:255',
             'contact_person' => 'nullable|string|max:255',
@@ -148,7 +154,8 @@ class CompanyRequest extends FormRequest
             'bin.digits' => 'БСН/БИН дәл 12 саннан тұруы керек.',
             'bin.unique' => 'Бұл БСН/БИН басқа компанияға тіркелген.',
             'registration_date.required' => 'Тіркелген күнін енгізіңіз.',
-            'region_id.required' => 'Тіркелген аймағын таңдаңыз.',
+            'registration_location.string' => 'Тіркелген қала/өңірді мәтінмен енгізіңіз.',
+            'registration_location.max' => 'Тіркелген қала/өңір 255 таңбадан аспауы керек.',
             'activity_type.required' => 'Негізгі қызмет саласын енгізіңіз.',
             'director_full_name.required' => 'Басшының аты-жөнін енгізіңіз.',
             'phone.required' => 'Байланыс телефонын енгізіңіз.',

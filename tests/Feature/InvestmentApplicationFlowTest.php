@@ -1010,7 +1010,29 @@ test('invest reviewer rejects an application with a required reason', function (
             ->exists())->toBeTrue();
 });
 
-test('approved application converts into company investor and internal project', function () {
+test('company registration location is optional when submitting an investment application', function (array $locationFields) {
+    $region = applicationRegion();
+    $zone = applicationZone($region);
+    $applicant = applicationUser('applicant');
+    $payload = validApplicationPayload($region);
+    unset($payload['company_region_id']);
+
+    $this->actingAs($applicant)->post(route('applicant.applications.store', [
+        'zoneType' => 'sez',
+        'zone' => $zone,
+    ]), [...$payload, ...$locationFields])->assertRedirect()->assertSessionHasNoErrors();
+
+    $application = InvestmentApplication::sole();
+    expect($application->status)->toBe('submitted')
+        ->and($application->company_region_id)->toBeNull()
+        ->and($application->company_registration_location)->toBeNull();
+})->with([
+    'omitted' => [[]],
+    'null' => [['company_registration_location' => null]],
+    'empty' => [['company_registration_location' => '']],
+]);
+
+test('approved foreign company application converts without changing the project district', function () {
     $region = applicationRegion();
     $zone = applicationZone($region);
     $applicant = applicationUser('applicant');
@@ -1027,17 +1049,15 @@ test('approved application converts into company investor and internal project',
         'invest_sub_role' => User::INVEST_SUB_ROLE_TURKISTAN_ACCOMPANIMENT,
     ]);
     $superadmin = applicationUser('superadmin', ['region_id' => $region->id]);
-    $payload = validApplicationPayload($region);
-    $application = InvestmentApplication::create([
-        ...$payload,
-        'application_number' => 'INV-2026-CONVERT1',
-        'user_id' => $applicant->id,
-        'zoneable_type' => Sez::class,
-        'zoneable_id' => $zone->id,
-        'status' => 'submitted',
-        'submitted_at' => now(),
+    $payload = validApplicationPayload($region, [
+        'company_region_id' => null,
+        'company_registration_location' => '  Шанхай қаласы  ',
     ]);
-    $application->projectTypes()->sync($payload['project_type_ids']);
+    $this->actingAs($applicant)->post(route('applicant.applications.store', [
+        'zoneType' => 'sez',
+        'zone' => $zone,
+    ]), $payload)->assertRedirect()->assertSessionHasNoErrors();
+    $application = InvestmentApplication::sole();
     $application->documents()->create([
         'name' => 'Бизнес жоспар.pdf',
         'file_path' => 'investment-applications/test/business-plan.pdf',
@@ -1088,6 +1108,9 @@ test('approved application converts into company investor and internal project',
         ->and($applicant->roleModel?->name)->toBe('investor')
         ->and($applicant->company_id)->not->toBeNull()
         ->and($project->company_id)->toBe($applicant->company_id)
+        ->and($project->region_id)->toBe($region->id)
+        ->and($company->region_id)->toBeNull()
+        ->and($company->registration_location)->toBe('Шанхай қаласы')
         ->and($project->status)->toBe('plan')
         ->and($project->attraction_stage)->toBe('potential')
         ->and($project->created_by)->toBe($manager->id)

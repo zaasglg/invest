@@ -24,6 +24,7 @@ class CompanyResource extends JsonResource
             'investor_country_code' => $this->investor_country_code,
             'bin' => $this->bin,
             'registration_date' => $this->registration_date?->toDateString(),
+            'registration_location' => $this->registration_location,
             'region' => $this->whenLoaded('region', fn () => $this->region
                 ? [
                     'id' => $this->region->id,
