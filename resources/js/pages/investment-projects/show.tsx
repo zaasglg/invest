@@ -36,6 +36,7 @@ import ProductionMonitoringCard from '@/components/investment-projects/productio
 import ProjectPassportOverview from '@/components/investment-projects/project-passport-overview';
 import type { ProjectPassportSummary } from '@/components/investment-projects/project-passport-overview';
 import ProjectGallerySlider from '@/components/project-gallery-slider';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -56,12 +57,16 @@ import {
     normalizeProjectInfrastructure,
     PROJECT_INFRASTRUCTURE_FIELDS,
 } from '@/lib/infrastructure';
-import { investmentProjectCollectionLabel } from '@/lib/invest-sub-role';
+import {
+    investmentProjectCollectionLabel,
+    isTurkistanInvestSubRole,
+} from '@/lib/invest-sub-role';
 import { investorCountryLabel } from '@/lib/investor-countries';
 import { getIspolnitelTypeLabel } from '@/lib/ispolnitel-types';
 import type { ProductionPlanInput } from '@/lib/production';
 import { formatProjectTypeNames } from '@/lib/project-types';
 import { formatMoneyCompact } from '@/lib/utils';
+import * as companiesRoutes from '@/routes/companies';
 import * as projectRoutes from '@/routes/investment-projects';
 import * as completionFileRoutes from '@/routes/investment-projects/tasks/completions/files';
 import type { SharedData } from '@/types';
@@ -125,6 +130,9 @@ interface SectorEntity {
 interface CompanySummary {
     id: number;
     display_name: string;
+    investor_country_code?: string | null;
+    registration_location?: string | null;
+    is_profile_complete?: boolean;
     bin: string | null;
     activity_type: string | null;
     director_full_name: string | null;
@@ -515,12 +523,22 @@ export default function Show({
         ? formatProjectDate(project.deleted_at, true)
         : null;
     const isProkuror = currentRoleName === 'prokuror';
-    const canViewCompanyDetails = [
-        'superadmin',
-        'prokuror',
-        'akim',
-        'zamakim',
-    ].includes(currentRoleName);
+    const canManageCompanyDetails =
+        isSuperAdmin ||
+        isModerator ||
+        (currentRoleName === 'invest' &&
+            isTurkistanInvestSubRole(auth.user?.invest_sub_role));
+    const canViewCompanyDetails =
+        canManageCompanyDetails ||
+        ['prokuror', 'akim', 'zamakim'].includes(currentRoleName);
+    const companyInvestorCountry =
+        project.company?.investor_country_code ?? project.investor_country_code;
+    const companyRegistrationLocation =
+        project.company?.registration_location === undefined
+            ? project.company?.region?.name
+            : project.company.registration_location;
+    const hasIncompleteCompany =
+        !project.company || project.company.is_profile_complete === false;
     const projectIsActive = !project.is_archived && !project.is_deleted;
     const canEditProject =
         (canManageProject ?? (canModify || isModerator)) && projectIsActive;
@@ -1450,20 +1468,6 @@ export default function Show({
                                                           : 'Көрсетілмеген'}
                                                 </p>
                                             </div>
-                                            {(project.status === 'plan' ||
-                                                project.investor_country_code) && (
-                                                <div className="col-span-2 rounded-lg border border-gray-200 p-4">
-                                                    <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-gray-500">
-                                                        <Flag className="h-3.5 w-3.5" />{' '}
-                                                        Инвестор елі
-                                                    </p>
-                                                    <p className="text-sm font-bold text-[#0f1b3d]">
-                                                        {investorCountryLabel(
-                                                            project.investor_country_code,
-                                                        )}
-                                                    </p>
-                                                </div>
-                                            )}
                                         </div>
                                     </div>
                                 </CardContent>
@@ -1498,12 +1502,11 @@ export default function Show({
                                                             }
                                                         </span>
                                                     )}
-                                                    {project.company.region && (
+                                                    {companyRegistrationLocation && (
                                                         <span>
-                                                            Өңір:{' '}
+                                                            Тіркелген қала/өңір:{' '}
                                                             {
-                                                                project.company
-                                                                    .region.name
+                                                                companyRegistrationLocation
                                                             }
                                                         </span>
                                                     )}
@@ -1538,10 +1541,62 @@ export default function Show({
                                                     )}
                                                 </div>
                                             )}
+                                            <div className="mt-3 flex flex-col gap-1">
+                                                <p className="flex items-center gap-1.5 text-xs font-medium text-gray-500">
+                                                    <Flag className="size-3.5" />
+                                                    Инвестор елі
+                                                </p>
+                                                <p className="text-sm font-semibold text-[#0f1b3d]">
+                                                    {investorCountryLabel(
+                                                        companyInvestorCountry,
+                                                    )}
+                                                </p>
+                                                {!project.company &&
+                                                    companyInvestorCountry && (
+                                                        <p className="text-xs text-gray-500">
+                                                            Компания
+                                                            көрсетілгенше ел
+                                                            жоба деректерінде
+                                                            сақталады.
+                                                        </p>
+                                                    )}
+                                            </div>
+                                            {hasIncompleteCompany && (
+                                                <Alert className="mt-4">
+                                                    <AlertTriangle />
+                                                    <AlertTitle>
+                                                        Компания деректері толық
+                                                        емес
+                                                    </AlertTitle>
+                                                    <AlertDescription>
+                                                        Жобаны жоспарлаудан
+                                                        басқа мәртебеге өткізу
+                                                        үшін компанияның
+                                                        міндетті деректерін
+                                                        толықтырыңыз.
+                                                        {project.company &&
+                                                            canManageCompanyDetails && (
+                                                                <Link
+                                                                    href={companiesRoutes.edit.url(
+                                                                        project
+                                                                            .company
+                                                                            .id,
+                                                                    )}
+                                                                    className="font-semibold underline underline-offset-4"
+                                                                >
+                                                                    Компанияны
+                                                                    толықтыру
+                                                                </Link>
+                                                            )}
+                                                    </AlertDescription>
+                                                </Alert>
+                                            )}
                                             {project.company &&
                                                 canViewCompanyDetails && (
                                                     <Link
-                                                        href={`/companies/${project.company.id}`}
+                                                        href={companiesRoutes.show.url(
+                                                            project.company.id,
+                                                        )}
                                                         className="mt-3 inline-flex text-sm font-semibold text-[#a9842f] hover:text-[#80631f]"
                                                     >
                                                         Компанияның толық

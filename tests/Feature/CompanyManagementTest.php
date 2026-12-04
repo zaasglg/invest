@@ -638,7 +638,7 @@ test('company project lists and counts expose only the turkistan curator scope',
     $region = createCompanyManagementRegion();
     $company = Company::factory()->create(['region_id' => $region->id]);
 
-    $createProject = function (string $name, array $curators, array $attributes = []) use ($company, $region, $user): InvestmentProject {
+    $createProject = function (string $name, array $curators, array $attributes = []) use ($company, $region, $user, $status): InvestmentProject {
         $project = InvestmentProject::create([
             'name' => $name,
             'company_id' => $company->id,

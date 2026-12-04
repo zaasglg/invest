@@ -18,6 +18,7 @@ import type { SharedData } from '@/types';
 export interface CompanyOption {
     id: number;
     name: string;
+    investor_country_code?: string | null;
     display_name: string;
     bin: string | null;
     legal_form_label: string;
@@ -196,9 +197,19 @@ export default function CompanySelect({
                         </p>
                         {selectedCompany.is_project_selectable === false && (
                             <p className="mt-1 font-medium text-amber-700">
-                                Компания ақпараты жеткіліксіз. Әкімшіге
-                                хабарласыңыз. Компанияны ауыстырмай жобаның
-                                басқа деректерін өзгерте аласыз.
+                                Компания ақпараты жеткіліксіз. Жоспарлаудан
+                                басқа мәртебеге өту үшін компания деректерін
+                                толықтырыңыз.
+                                {canCreateCompany && (
+                                    <Link
+                                        href={companiesRoutes.edit.url(
+                                            selectedCompany.id,
+                                        )}
+                                        className="ml-1 underline"
+                                    >
+                                        Толықтыру →
+                                    </Link>
+                                )}
                             </p>
                         )}
                     </div>

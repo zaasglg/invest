@@ -66,6 +66,11 @@ class InvestmentApplicationRequest extends FormRequest
             $normalized['company_bin'] = $bin !== '' ? $bin : null;
         }
 
+        if (is_string($this->input('company_registration_location'))) {
+            $location = trim($this->input('company_registration_location'));
+            $normalized['company_registration_location'] = $location !== '' ? $location : null;
+        }
+
         $this->merge($normalized);
 
         $user = $this->user()?->loadMissing(['roleModel', 'company']);
@@ -128,6 +133,7 @@ class InvestmentApplicationRequest extends FormRequest
                     'company_registration_date' => $company
                         ->registration_date?->format('Y-m-d'),
                     'company_region_id' => $company->region_id,
+                    'company_registration_location' => $company->registration_location,
                     'director_full_name' => $company->director_full_name,
                     'legal_address' => $company->legal_address,
                     ...(
@@ -196,10 +202,11 @@ class InvestmentApplicationRequest extends FormRequest
             'company_bin' => [$required, 'digits:12'],
             'company_registration_date' => [$required, 'date', 'before_or_equal:today'],
             'company_region_id' => [
-                $required,
+                'nullable',
                 'integer',
                 Rule::exists('regions', 'id')->where('type', 'district'),
             ],
+            'company_registration_location' => 'nullable|string|max:255',
             'director_full_name' => [$required, 'string', 'max:255'],
             'contact_person' => 'nullable|string|max:255',
             'contact_phone' => [$required, 'string', 'max:30'],
@@ -362,7 +369,7 @@ class InvestmentApplicationRequest extends FormRequest
             'planned_end_year.required' => 'Жобаның аяқталу жылын енгізіңіз.',
             'planned_end_year.gte' => 'Аяқталу жылы басталу жылынан ерте болмауы керек.',
             'company_bin.digits' => 'БСН дәл 12 саннан тұруы керек.',
-            'company_region_id.required' => 'Компания тіркелген ауданды таңдаңыз.',
+            'company_registration_location.max' => 'Тіркелген қала/өңір 255 таңбадан аспауы керек.',
             'documents.max' => 'Бір ретте 10 файлдан артық жүктеуге болмайды.',
             'documents.*.max' => 'Әр файл 10 МБ-тан аспауы керек.',
             'documents.*.mimes' => 'Құжат форматы қолдау көрсетілмейді.',
@@ -383,6 +390,7 @@ class InvestmentApplicationRequest extends FormRequest
             'company_registration_date' => $company
                 ->registration_date?->format('Y-m-d'),
             'company_region_id' => $company->region_id,
+            'company_registration_location' => $company->registration_location,
             'director_full_name' => $company->director_full_name,
             ...(
                 filled($company->activity_type)

@@ -283,9 +283,12 @@ class ProjectAttractionHandoverService
     public function acceptReserve(User $user, InvestmentProject $project): InvestmentProject
     {
         return DB::transaction(function () use ($user, $project) {
-            $locked = InvestmentProject::query()->lockForUpdate()->findOrFail($project->id);
+            $locked = app(ProjectCompanyService::class)->lockProjectWithCompanies($project);
             $this->assertCanDecideReserve($user, $locked);
             $this->ensureWorkClosed($locked, 'reserve');
+            app(ProjectCompanyService::class)->assertReadyForOperations(
+                $locked->company()->lockForUpdate()->first()
+            );
             $submitterId = (int) $locked->attraction_handover_requested_by;
             $requestedAt = $locked->attraction_handover_requested_at
                 ?->toDateTimeString();

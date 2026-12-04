@@ -14,7 +14,7 @@ final class ProjectPlanningInput
         return [
             'company_id' => [Rule::requiredIf(! $planned), 'nullable', 'integer', 'exists:companies,id'],
             'project_type_ids' => [$planned ? 'nullable' : 'required_without:project_type_id', 'array', $planned ? 'min:0' : 'min:1'],
-            'total_investment' => ['required', 'numeric', 'min:0'],
+            'total_investment' => [Rule::requiredIf(! $planned), 'nullable', 'numeric', 'min:0'],
         ];
     }
 }

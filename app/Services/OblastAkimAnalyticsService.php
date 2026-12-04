@@ -10,6 +10,7 @@ use App\Models\PromZone;
 use App\Models\Sez;
 use App\Models\SubsoilUser;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 class OblastAkimAnalyticsService
@@ -1052,7 +1053,9 @@ class OblastAkimAnalyticsService
     private function applicationFunnel(Collection $regionIds): array
     {
         $applications = InvestmentApplication::query()
-            ->whereIn('company_region_id', $regionIds)
+            ->whereHasMorph('zoneable', [Sez::class, IndustrialZone::class, PromZone::class],
+                fn (Builder $zone) => $zone->whereIn($zone->getModel()->qualifyColumn('region_id'), $regionIds)
+            )
             ->get();
 
         return [

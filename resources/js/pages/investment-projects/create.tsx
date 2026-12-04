@@ -9,14 +9,13 @@ import {
 } from 'lucide-react';
 import type { FormEventHandler } from 'react';
 import { useState, useMemo, useEffect, useRef } from 'react';
-import CompanySelect from '@/components/companies/company-select';
 import type { CompanyOption } from '@/components/companies/company-select';
 import AttractionStageDetailsForm from '@/components/investment-projects/attraction-stage-details-form';
 import AttractionStageSelect from '@/components/investment-projects/attraction-stage-select';
 import InvestmentAmountInput from '@/components/investment-projects/investment-amount-input';
-import InvestorCountrySelect from '@/components/investment-projects/investor-country-select';
 import OptionalProjectSection from '@/components/investment-projects/optional-project-section';
 import PlannedProductionForm from '@/components/investment-projects/planned-production-form';
+import ProjectCompanyFields from '@/components/investment-projects/project-company-fields';
 import ProjectStatusSelect from '@/components/investment-projects/project-status-select';
 import ProjectTypeMultiSelect from '@/components/investment-projects/project-type-multi-select';
 import LocationPicker from '@/components/location-picker';
@@ -129,6 +128,7 @@ const PROJECT_FORM_ERROR_FIELDS = [
     { field: 'status', step: 1 },
     { field: 'name', step: 1 },
     { field: 'company_id', step: 1 },
+    { field: 'company_name', step: 1 },
     { field: 'curator_ids', step: 1 },
     { field: 'region_id', step: 1 },
     { field: 'project_type_ids', step: 1 },
@@ -201,6 +201,7 @@ export default function Create({
         useForm({
             name: '',
             company_id: '',
+            company_name: '',
             current_status: '',
             region_id: userRegionId ? userRegionId.toString() : '',
             project_type_ids: [] as string[],
@@ -232,6 +233,9 @@ export default function Create({
             ),
         [companies, data.company_id],
     );
+    const investorCountryCode = isPlanned
+        ? data.investor_country_code
+        : (selectedCompany?.investor_country_code ?? '');
 
     const [selectedOblastId, setSelectedOblastId] =
         useState<string>(userOblastId);
@@ -486,7 +490,9 @@ export default function Create({
 
         transform((form) => ({
             ...form,
-            investor_country_code: form.investor_country_code || null,
+            investor_country_code: isPlanned
+                ? form.investor_country_code || null
+                : investorCountryCode || null,
             attraction_stage:
                 form.status === 'plan' ? form.attraction_stage : null,
             infrastructure: withDefaultProjectUsedCapacity(form.infrastructure),
@@ -505,22 +511,28 @@ export default function Create({
         if (!data.region_id) {
             errors.region_id = 'Ауданды таңдаңыз';
         }
-        if (isPlanned && !data.investor_country_code) {
-            errors.investor_country_code = 'Инвестор елін таңдаңыз';
-        }
         if (!isPlanned && data.project_type_ids.length === 0) {
             errors.project_type_ids = 'Кемінде бір жоба түрін таңдаңыз';
         }
-        if (!data.total_investment.trim()) {
+        if (!isPlanned && !data.total_investment.trim()) {
             errors.total_investment = 'Жалпы инвестицияны енгізіңіз';
         } else if (
-            !Number.isFinite(Number(data.total_investment)) ||
-            Number(data.total_investment) < 0
+            data.total_investment.trim() &&
+            (!Number.isFinite(Number(data.total_investment)) ||
+                Number(data.total_investment) < 0)
         ) {
             errors.total_investment = 'Нөл немесе одан үлкен сан енгізіңіз';
         }
         if (!isPlanned && !data.company_id) {
             errors.company_id = 'Компанияны таңдаңыз';
+        } else if (
+            !isPlanned &&
+            selectedCompany &&
+            (selectedCompany.status !== 'active' ||
+                !selectedCompany.is_profile_complete)
+        ) {
+            errors.company_id =
+                'Компания деректерін толықтырып, белсенді компанияны таңдаңыз';
         }
         if (requiresCuratorSelection && data.curator_ids.length === 0) {
             errors.curator_ids = 'Turkistan Invest кураторын таңдаңыз';
@@ -693,6 +705,17 @@ export default function Create({
                                         setData((previous) => ({
                                             ...previous,
                                             status: value,
+                                            company_id:
+                                                previous.status === 'plan' &&
+                                                value !== 'plan' &&
+                                                ![
+                                                    selectedCompany?.name,
+                                                    selectedCompany?.display_name,
+                                                ].includes(
+                                                    previous.company_name.trim(),
+                                                )
+                                                    ? ''
+                                                    : previous.company_id,
                                         }));
                                         clearErrors();
                                         setValidationErrors({});
@@ -739,12 +762,27 @@ export default function Create({
                                         )}
                                     </div>
 
-                                    <CompanySelect
-                                        required={!isPlanned}
+                                    <ProjectCompanyFields
+                                        planned={isPlanned}
                                         companies={companies}
-                                        value={data.company_id}
-                                        onValueChange={(value) => {
-                                            setData('company_id', value);
+                                        companyId={data.company_id}
+                                        companyName={data.company_name}
+                                        countryCode={investorCountryCode}
+                                        onCompanyChange={(value) => {
+                                            const company = companies.find(
+                                                (item) =>
+                                                    item.id.toString() ===
+                                                    value,
+                                            );
+                                            setData((previous) => ({
+                                                ...previous,
+                                                company_id: value,
+                                                company_name:
+                                                    company?.name ?? '',
+                                                investor_country_code:
+                                                    company?.investor_country_code ??
+                                                    previous.investor_country_code,
+                                            }));
                                             if (validationErrors.company_id) {
                                                 setValidationErrors((prev) => ({
                                                     ...prev,
@@ -752,9 +790,33 @@ export default function Create({
                                                 }));
                                             }
                                         }}
-                                        error={
+                                        onNameChange={(value) =>
+                                            setData('company_name', value)
+                                        }
+                                        onCountryChange={(value) => {
+                                            setData(
+                                                'investor_country_code',
+                                                value,
+                                            );
+                                            clearErrors(
+                                                'investor_country_code',
+                                            );
+                                            setValidationErrors((previous) => ({
+                                                ...previous,
+                                                investor_country_code: '',
+                                            }));
+                                        }}
+                                        companyError={
                                             errors.company_id ||
                                             validationErrors.company_id
+                                        }
+                                        nameError={
+                                            errors.company_name ||
+                                            validationErrors.company_name
+                                        }
+                                        countryError={
+                                            errors.investor_country_code ||
+                                            validationErrors.investor_country_code
                                         }
                                     />
                                 </div>
@@ -969,31 +1031,6 @@ export default function Create({
                                         )}
                                     </div>
                                 </div>
-
-                                {(isPlanned || data.investor_country_code) && (
-                                    <InvestorCountrySelect
-                                        value={data.investor_country_code}
-                                        disabled={!isPlanned}
-                                        onChange={(value) => {
-                                            setData(
-                                                'investor_country_code',
-                                                value,
-                                            );
-                                            clearErrors(
-                                                'investor_country_code',
-                                            );
-                                            setValidationErrors((previous) => ({
-                                                ...previous,
-                                                investor_country_code: '',
-                                            }));
-                                        }}
-                                        required={isPlanned}
-                                        error={
-                                            errors.investor_country_code ||
-                                            validationErrors.investor_country_code
-                                        }
-                                    />
-                                )}
 
                                 {/* Жоба түрі және Сектор - 2 column */}
                                 <OptionalProjectSection
@@ -1263,6 +1300,7 @@ export default function Create({
                                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                                     <InvestmentAmountInput
                                         value={data.total_investment}
+                                        required={!isPlanned}
                                         onValueChange={(value) =>
                                             setData('total_investment', value)
                                         }
@@ -1562,15 +1600,14 @@ export default function Create({
                                         Негізгі ақпарат
                                     </h4>
                                     <div className="grid grid-cols-2 gap-4 text-sm">
-                                        {(isPlanned ||
-                                            data.investor_country_code) && (
+                                        {(isPlanned || investorCountryCode) && (
                                             <div>
                                                 <span className="text-gray-500">
                                                     Инвестор елі:
                                                 </span>
                                                 <p className="font-medium">
                                                     {investorCountryLabel(
-                                                        data.investor_country_code,
+                                                        investorCountryCode,
                                                     )}
                                                 </p>
                                             </div>
@@ -1588,7 +1625,9 @@ export default function Create({
                                                 Компания:
                                             </span>
                                             <p className="font-medium">
-                                                {selectedCompany?.display_name ||
+                                                {(isPlanned
+                                                    ? data.company_name
+                                                    : selectedCompany?.display_name) ||
                                                     '—'}
                                             </p>
                                         </div>

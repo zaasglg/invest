@@ -26,6 +26,8 @@ class InvestmentProjectResource extends JsonResource
                     'id' => $this->company->id,
                     'name' => $this->company->name,
                     'display_name' => $this->company->display_name,
+                    'investor_country_code' => $this->company->investor_country_code,
+                    'registration_location' => $this->company->registration_location,
                     'bin' => $this->company->bin,
                     'activity_type' => $this->company->activity_type,
                     'director_full_name' => $this->when($contacts, $this->company->director_full_name),

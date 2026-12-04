@@ -21,6 +21,7 @@ import Pagination from '@/components/pagination';
 import { Button } from '@/components/ui/button';
 import { PageContainer } from '@/components/ui/page';
 import AppLayout from '@/layouts/app-layout';
+import { investorCountryLabel } from '@/lib/investor-countries';
 import { formatProjectTypeNames } from '@/lib/project-types';
 import { formatMoneyCompact } from '@/lib/utils';
 import * as companiesRoutes from '@/routes/companies';
@@ -29,10 +30,12 @@ import type { PaginatedData } from '@/types';
 interface Company {
     id: number;
     name: string;
+    investor_country_code?: string | null;
     display_name: string;
     legal_form_label: string;
     bin: string | null;
     registration_date: string | null;
+    registration_location?: string | null;
     activity_type: string | null;
     director_full_name: string | null;
     contact_person: string | null;
@@ -121,6 +124,10 @@ export default function Show({
     canManage,
     canDelete,
 }: Props) {
+    const registrationLocation =
+        company.registration_location === undefined
+            ? company.region?.name
+            : company.registration_location;
     const removeCompany = () => {
         if (projectCount > 0) {
             window.alert(
@@ -170,12 +177,12 @@ export default function Show({
                                     <span>{company.legal_form_label}</span>
                                     <span className="text-white/30">•</span>
                                     <span>{company.status_label}</span>
-                                    {company.region?.name && (
+                                    {registrationLocation && (
                                         <>
                                             <span className="text-white/30">
                                                 •
                                             </span>
-                                            <span>{company.region.name}</span>
+                                            <span>{registrationLocation}</span>
                                         </>
                                     )}
                                 </p>
@@ -261,8 +268,8 @@ export default function Show({
                                 Компанияны толықтыру қажет
                             </p>
                             <p className="mt-1">
-                                Жаңа жобаға таңдау үшін міндетті реквизиттерін
-                                толықтырыңыз.
+                                Жобаны жоспарлаудан басқа мәртебеге өткізу үшін
+                                компанияның міндетті реквизиттерін толықтырыңыз.
                             </p>
                         </div>
                     </div>
@@ -322,6 +329,12 @@ export default function Show({
                                     value={company.name}
                                 />
                                 <Value
+                                    label="Инвестор елі"
+                                    value={investorCountryLabel(
+                                        company.investor_country_code,
+                                    )}
+                                />
+                                <Value
                                     label="Заңды нысаны"
                                     value={company.legal_form_label}
                                 />
@@ -337,8 +350,8 @@ export default function Show({
                                     }
                                 />
                                 <Value
-                                    label="Тіркелген өңірі"
-                                    value={company.region?.name}
+                                    label="Тіркелген қала/өңір"
+                                    value={registrationLocation}
                                 />
                                 <Value
                                     label="Негізгі қызметі"

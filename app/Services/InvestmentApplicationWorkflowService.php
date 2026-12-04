@@ -759,6 +759,7 @@ class InvestmentApplicationWorkflowService
                     'bin' => $locked->company_bin,
                     'registration_date' => $locked->company_registration_date,
                     'region_id' => $locked->company_region_id,
+                    'registration_location' => $locked->company_registration_location,
                     'activity_type' => $locked->company_activity_type,
                     'director_full_name' => $locked->director_full_name,
                     'contact_person' => $locked->contact_person,

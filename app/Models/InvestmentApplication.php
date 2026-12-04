@@ -65,6 +65,7 @@ class InvestmentApplication extends Model
         'company_name',
         'company_bin',
         'company_registration_date',
+        'company_registration_location',
         'company_region_id',
         'director_full_name',
         'contact_person',

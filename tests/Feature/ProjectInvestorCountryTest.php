@@ -132,7 +132,7 @@ test('status transitions preserve country and reject changing it in the same req
         ->and($project->fresh()->investor_country_code)->toBe('CN');
 })->with(['implementation', 'launched', 'suspended']);
 
-test('changing status back to planning cannot bypass the country lock', function () {
+test('returning to planning updates the linked company country for an authorized company manager', function () {
     [$administrator, $project, $payload] = investorCountryProjectFixture('implementation');
 
     $this->actingAs($administrator)
@@ -141,10 +141,11 @@ test('changing status back to planning cannot bypass the country lock', function
             'status' => 'plan',
             'investor_country_code' => 'TR',
         ])
-        ->assertSessionHasErrors('investor_country_code');
+        ->assertRedirect()->assertSessionHasNoErrors();
 
-    expect($project->fresh()->status)->toBe('implementation')
-        ->and($project->fresh()->investor_country_code)->toBe('CN');
+    expect($project->fresh()->status)->toBe('plan')
+        ->and($project->fresh()->investor_country_code)->toBe('TR')
+        ->and($project->fresh()->company->investor_country_code)->toBe('TR');
 });
 
 test('accepting an attraction reserve preserves its investor country', function () {

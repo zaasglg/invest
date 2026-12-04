@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Models\Company;
 use App\Services\CompanyAccessService;
 use App\Services\PrivateFileService;
+use App\Support\InvestorCountries;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -51,6 +52,16 @@ class CompanyRequest extends FormRequest
             );
         }
 
+        if (is_string($this->input('investor_country_code'))) {
+            $country = strtoupper(trim($this->input('investor_country_code')));
+            $normalized['investor_country_code'] = $country !== '' ? $country : null;
+        }
+
+        if (is_string($this->input('registration_location'))) {
+            $location = trim($this->input('registration_location'));
+            $normalized['registration_location'] = $location !== '' ? $location : null;
+        }
+
         $this->merge($normalized);
     }
 
@@ -76,13 +87,15 @@ class CompanyRequest extends FormRequest
                 Rule::in(array_keys(Company::LEGAL_FORMS)),
             ],
             'name' => 'required|string|max:255',
+            'investor_country_code' => ['nullable', 'string', 'size:2', Rule::in(InvestorCountries::codes())],
             'bin' => [
                 'required',
                 'digits:12',
                 Rule::unique('companies', 'bin')->ignore($company?->id),
             ],
             'registration_date' => 'required|date|before_or_equal:today',
-            'region_id' => 'required|integer|exists:regions,id',
+            'registration_location' => 'nullable|string|max:255',
+            'region_id' => 'nullable|integer|exists:regions,id',
             'activity_type' => 'required|string|max:255',
             'director_full_name' => 'required|string|max:255',
             'contact_person' => 'nullable|string|max:255',
@@ -136,11 +149,13 @@ class CompanyRequest extends FormRequest
         return [
             'legal_form.required' => 'Ұйымдық-құқықтық нысанды таңдаңыз.',
             'name.required' => 'Компанияның ресми атауын енгізіңіз.',
+            'investor_country_code.in' => 'Таңдалған инвестор елі жарамсыз.',
             'bin.required' => 'БСН/БИН енгізіңіз.',
             'bin.digits' => 'БСН/БИН дәл 12 саннан тұруы керек.',
             'bin.unique' => 'Бұл БСН/БИН басқа компанияға тіркелген.',
             'registration_date.required' => 'Тіркелген күнін енгізіңіз.',
-            'region_id.required' => 'Тіркелген аймағын таңдаңыз.',
+            'registration_location.string' => 'Тіркелген қала/өңірді мәтінмен енгізіңіз.',
+            'registration_location.max' => 'Тіркелген қала/өңір 255 таңбадан аспауы керек.',
             'activity_type.required' => 'Негізгі қызмет саласын енгізіңіз.',
             'director_full_name.required' => 'Басшының аты-жөнін енгізіңіз.',
             'phone.required' => 'Байланыс телефонын енгізіңіз.',

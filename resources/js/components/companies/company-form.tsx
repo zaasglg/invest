@@ -10,18 +10,12 @@ import {
     X,
 } from 'lucide-react';
 import type { ChangeEvent, FormEvent } from 'react';
+import InvestorCountrySelect from '@/components/investment-projects/investor-country-select';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-
-interface RegionOption {
-    id: number;
-    name: string;
-    type: string;
-    parent_id: number | null;
-}
 
 interface CompanyDocument {
     id: number;
@@ -47,9 +41,11 @@ export interface CompanyFormValue {
     id?: number;
     legal_form?: string;
     name?: string;
+    investor_country_code?: string | null;
     bin?: string | null;
     registration_date?: string | null;
-    region_id?: number | null;
+    registration_location?: string | null;
+    region?: { id: number; name: string } | null;
     activity_type?: string | null;
     director_full_name?: string | null;
     contact_person?: string | null;
@@ -72,7 +68,6 @@ export interface CompanyFormValue {
 
 interface Props {
     company?: CompanyFormValue;
-    regions: RegionOption[];
     legalForms: Record<string, string>;
     statuses: Record<string, string>;
     submitUrl: string;
@@ -82,7 +77,6 @@ interface Props {
 
 export default function CompanyForm({
     company,
-    regions,
     legalForms,
     statuses,
     submitUrl,
@@ -93,11 +87,15 @@ export default function CompanyForm({
         useForm({
             legal_form: company?.legal_form || 'too',
             name: company?.name || '',
+            investor_country_code: company?.investor_country_code || '',
             bin: company?.bin || '',
             registration_date: company?.registration_date
                 ? company.registration_date.slice(0, 10)
                 : '',
-            region_id: company?.region_id?.toString() || '',
+            registration_location:
+                company?.registration_location === undefined
+                    ? company?.region?.name || ''
+                    : company.registration_location || '',
             activity_type: company?.activity_type || '',
             director_full_name: company?.director_full_name || '',
             contact_person: company?.contact_person || '',
@@ -255,6 +253,16 @@ export default function CompanyForm({
                         {fieldError('name')}
                     </div>
 
+                    <InvestorCountrySelect
+                        value={data.investor_country_code}
+                        onChange={(value) => {
+                            setData('investor_country_code', value);
+                            clearErrors('investor_country_code');
+                        }}
+                        error={errors.investor_country_code}
+                        description="Компанияның инвестор елін таңдаңыз. Өзгеріс осы компанияға байланысты жобаларда да көрсетіледі."
+                    />
+
                     <div className="space-y-2">
                         <Label htmlFor="bin">БСН / БИН *</Label>
                         <Input
@@ -293,24 +301,27 @@ export default function CompanyForm({
                         {fieldError('registration_date')}
                     </div>
 
-                    <div className="space-y-2">
-                        <Label htmlFor="region_id">Тіркелген аймағы *</Label>
-                        <select
-                            id="region_id"
-                            value={data.region_id}
+                    <div className="flex flex-col gap-2">
+                        <Label htmlFor="registration_location">
+                            Тіркелген қала/өңір{' '}
+                            <span className="font-normal text-muted-foreground">
+                                (міндетті емес)
+                            </span>
+                        </Label>
+                        <Input
+                            id="registration_location"
+                            value={data.registration_location}
                             onChange={(event) =>
-                                setData('region_id', event.target.value)
+                                setData(
+                                    'registration_location',
+                                    event.target.value,
+                                )
                             }
-                            className="h-10 w-full rounded-md border border-gray-200 bg-white px-3 text-sm"
-                        >
-                            <option value="">Аймақты таңдаңыз</option>
-                            {regions.map((region) => (
-                                <option key={region.id} value={region.id}>
-                                    {region.name}
-                                </option>
-                            ))}
-                        </select>
-                        {fieldError('region_id')}
+                            maxLength={255}
+                            aria-invalid={Boolean(errors.registration_location)}
+                            placeholder="Мысалы, Шанхай қаласы"
+                        />
+                        {fieldError('registration_location')}
                     </div>
 
                     <div className="space-y-2">

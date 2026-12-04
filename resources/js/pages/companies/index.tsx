@@ -33,11 +33,14 @@ import {
     TableRow,
 } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
+import { investorCountryLabel } from '@/lib/investor-countries';
 import type { PaginatedData } from '@/types';
 
 interface Company {
     id: number;
     name: string;
+    investor_country_code?: string | null;
+    registration_location?: string | null;
     display_name: string;
     legal_form_label: string;
     bin: string | null;
@@ -229,7 +232,7 @@ export default function Index({
                         <TableRow>
                             <TableHead>Компания</TableHead>
                             <TableHead>БСН/БИН</TableHead>
-                            <TableHead>Өңір / Басшы</TableHead>
+                            <TableHead>Қала/өңір / Басшы</TableHead>
                             <TableHead>Карточка</TableHead>
                             <TableHead>Жобалар</TableHead>
                             <TableHead>Әрекет</TableHead>
@@ -257,14 +260,23 @@ export default function Index({
                                             {company.legal_form_label} ·{' '}
                                             {company.status_label}
                                         </p>
+                                        <p className="mt-1 text-xs text-gray-500">
+                                            Инвестор елі:{' '}
+                                            {investorCountryLabel(
+                                                company.investor_country_code,
+                                            )}
+                                        </p>
                                     </TableCell>
                                     <TableCell className="font-mono text-xs">
                                         {company.bin || '—'}
                                     </TableCell>
                                     <TableCell>
                                         <p>
-                                            {company.region?.name ||
-                                                'Өңір толтырылмаған'}
+                                            {(company.registration_location ===
+                                            undefined
+                                                ? company.region?.name
+                                                : company.registration_location) ||
+                                                'Қала/өңір толтырылмаған'}
                                         </p>
                                         <p className="mt-1 text-xs text-gray-500">
                                             {company.director_full_name ||
