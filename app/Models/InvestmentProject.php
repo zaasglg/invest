@@ -23,6 +23,7 @@ class InvestmentProject extends Model
         'investment_amount_type',
         'investor_country_code',
         'attraction_handover_to_id',
+        'attraction_handover_origin',
         'attraction_handover_requested_at',
         'attraction_handover_requested_by',
         'attraction_handover_accepted_at',
@@ -151,6 +152,24 @@ class InvestmentProject extends Model
             && $this->attraction_handover_rejected_at === null
             && ! $this->is_archived
             && ! $this->is_deleted;
+    }
+
+    /** Projects sent by the attraction direction or directly by an admin. */
+    public function scopeReserveOrigin(Builder $query): Builder
+    {
+        return $query->where(function (Builder $origin): void {
+            $origin->where($origin->getModel()->qualifyColumn('attraction_handover_origin'), 'admin')
+                ->orWhereHas('curators', fn (Builder $users) => $users
+                    ->where('users.invest_sub_role', User::INVEST_SUB_ROLE_TURKISTAN_ATTRACTION)
+                    ->whereHas('roleModel', fn (Builder $roles) => $roles->where('name', 'invest')))
+                ->orWhereHas('creator', fn (Builder $users) => $users
+                    ->where('users.invest_sub_role', User::INVEST_SUB_ROLE_TURKISTAN_ATTRACTION)
+                    ->whereHas('roleModel', fn (Builder $roles) => $roles->where('name', 'invest')))
+                ->orWhere(fn (Builder $legacyAdmin) => $legacyAdmin
+                    ->whereNull($legacyAdmin->getModel()->qualifyColumn('attraction_handover_to_id'))
+                    ->whereHas('attractionHandoverRequester', fn (Builder $users) => $users
+                        ->whereHas('roleModel', fn (Builder $roles) => $roles->where('name', 'superadmin'))));
+        });
     }
 
     public function scopeOnlyDeleted(Builder $query): Builder

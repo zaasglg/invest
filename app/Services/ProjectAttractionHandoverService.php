@@ -20,6 +20,10 @@ class ProjectAttractionHandoverService
     {
         $actor->loadMissing('roleModel');
 
+        if ($actor->roleModel?->name === 'superadmin') {
+            return collect();
+        }
+
         if ($actor->isTurkistanInvestAttraction()) {
             return $this->attractionUsers($actor, $project)
                 ->map(fn (User $user) => [
@@ -53,9 +57,10 @@ class ProjectAttractionHandoverService
         $actor->loadMissing('roleModel');
         $isAccompaniment = $actor->isTurkistanInvestAccompaniment();
         $isAttraction = $actor->isTurkistanInvestAttraction();
-        $isReserveEdit = $isAccompaniment
-            && $project
-            && $this->canReviewReserve($actor, $project);
+        $isAdmin = $actor->roleModel?->name === 'superadmin';
+        $isReserveEdit = $project
+            && (($project->attraction_handover_origin === 'admin' && $this->isPendingReserve($project))
+                || (($isAccompaniment || $isAdmin) && $this->canReviewReserve($actor, $project)));
 
         if ($isAttraction && $validated['status'] !== 'plan') {
             throw ValidationException::withMessages([
@@ -81,6 +86,7 @@ class ProjectAttractionHandoverService
             $validated['attraction_stage'] = 'handover';
             foreach ([
                 'attraction_handover_to_id',
+                'attraction_handover_origin',
                 'attraction_handover_requested_at',
                 'attraction_handover_requested_by',
                 'attraction_handover_accepted_at',
@@ -96,6 +102,11 @@ class ProjectAttractionHandoverService
         }
 
         if ($validated['status'] !== 'plan') {
+            if ($isAdmin && $project?->status === 'plan') {
+                throw ValidationException::withMessages([
+                    'status' => 'Жоспарланған жобаны алдымен «Сүйемелдеуге беру» арқылы резервке жіберіңіз. Мәртебесі резервтен қабылданған кезде өзгереді.',
+                ]);
+            }
             if (! $project
                 && $actor->roleModel?->name !== 'superadmin'
                 && ! $isAccompaniment) {
@@ -111,6 +122,19 @@ class ProjectAttractionHandoverService
         }
 
         $stage = $validated['attraction_stage'];
+        if ($isAdmin && $stage !== 'handover') {
+            $curatorIds = array_key_exists('curator_ids', $validated)
+                ? ($validated['curator_ids'] ?? [])
+                : ($project?->curators()->pluck('users.id')->all() ?? []);
+            $hasSupportCurator = User::query()->whereKey($curatorIds)
+                ->where('invest_sub_role', User::INVEST_SUB_ROLE_TURKISTAN_ACCOMPANIMENT)
+                ->whereHas('roleModel', fn (Builder $roles) => $roles->where('name', 'invest'))->exists();
+            if ($hasSupportCurator) {
+                throw ValidationException::withMessages([
+                    'curator_ids' => 'Сүйемелдеу маманы белгіленген жоспарланған жобаны «Сүйемелдеуге беру» кезеңі арқылы резервке жіберіңіз.',
+                ]);
+            }
+        }
         if ($stage === 'declined' && $project && $project->attraction_stage !== 'declined') {
             $this->ensureWorkClosed($project, 'attraction_stage');
         }
@@ -121,6 +145,29 @@ class ProjectAttractionHandoverService
             $validated['attraction_handover_requested_by'] = null;
         }
         if ($stage === 'handover') {
+            if ($isAdmin) {
+                if ($project) {
+                    $this->ensureWorkClosed($project, 'attraction_stage');
+                }
+                $requestedAt = now()->startOfSecond();
+                foreach ([$project?->attraction_handover_requested_at, $project?->attraction_handover_rejected_at] as $previous) {
+                    if ($previous && ! $requestedAt->gt($previous)) {
+                        $requestedAt = $previous->copy()->addSecond();
+                    }
+                }
+
+                return [...$validated,
+                    'attraction_handover_to_id' => null,
+                    'attraction_handover_origin' => 'admin',
+                    'attraction_handover_requested_at' => $requestedAt,
+                    'attraction_handover_requested_by' => $actor->id,
+                    'attraction_handover_accepted_at' => null,
+                    'attraction_handover_accepted_by' => null,
+                    'attraction_handover_rejection_reason' => null,
+                    'attraction_handover_rejected_at' => null,
+                    'attraction_handover_rejected_by' => null,
+                ];
+            }
             $receiverId = (int) ($validated['attraction_handover_to_id'] ?? 0);
             $candidateIds = $this->candidates($actor, $project)->pluck('id')->all();
 
@@ -151,6 +198,7 @@ class ProjectAttractionHandoverService
                 || (int) $project->attraction_handover_to_id !== $receiverId;
 
             if ($newRequest) {
+                $validated['attraction_handover_origin'] = null;
                 $validated['attraction_handover_to_id'] = $receiverId;
                 $validated['attraction_handover_requested_at'] = now();
                 $validated['attraction_handover_requested_by'] = $actor->id;
@@ -177,27 +225,7 @@ class ProjectAttractionHandoverService
             ->whereNotNull('attraction_handover_requested_at')
             ->whereNull('attraction_handover_accepted_at')
             ->whereNull('attraction_handover_rejected_at')
-            ->where(function (Builder $origin): void {
-                $origin
-                    ->whereHas('curators', fn (Builder $curators) => $curators
-                        ->where(
-                            'users.invest_sub_role',
-                            User::INVEST_SUB_ROLE_TURKISTAN_ATTRACTION
-                        )
-                        ->whereHas(
-                            'roleModel',
-                            fn (Builder $role) => $role->where('name', 'invest')
-                        ))
-                    ->orWhereHas('creator', fn (Builder $creator) => $creator
-                        ->where(
-                            'users.invest_sub_role',
-                            User::INVEST_SUB_ROLE_TURKISTAN_ATTRACTION
-                        )
-                        ->whereHas(
-                            'roleModel',
-                            fn (Builder $role) => $role->where('name', 'invest')
-                        ));
-            })
+            ->reserveOrigin()
             ->when(
                 $user->isTurkistanInvestAccompaniment() && $user->region_id,
                 fn (Builder $query) => $query->where(
@@ -246,7 +274,8 @@ class ProjectAttractionHandoverService
         InvestmentProject $project
     ): bool {
         $user->loadMissing('roleModel');
-        if (! $user->isTurkistanInvestAttraction()
+        $isAdmin = $user->roleModel?->name === 'superadmin';
+        if ((! $user->isTurkistanInvestAttraction() && ! $isAdmin)
             || $project->status !== 'plan'
             || $project->attraction_stage !== 'handover'
             || $project->attraction_handover_requested_at !== null
@@ -382,7 +411,7 @@ class ProjectAttractionHandoverService
                 projectId: $locked->id,
                 event: 'attraction.reserve_rejected',
                 category: 'project',
-                action: 'Резервтегі жоба инвестор тарту бағытына қайтарылды',
+                action: 'Резервтегі жоба жіберушіге қайтарылды',
                 subject: $locked,
                 actor: $user,
                 properties: [
@@ -407,7 +436,7 @@ class ProjectAttractionHandoverService
                         'user_id' => $submitterId,
                         'project_id' => $locked->id,
                         'type' => 'attraction_handover_rejected',
-                        'message' => "{$user->full_name} «{$locked->name}» жобасын инвестор тарту бағытына қайтарды. Себебі: {$reason}",
+                        'message' => "{$user->full_name} «{$locked->name}» жобасын жіберушіге қайтарды. Себебі: {$reason}",
                         'action_url' => route(
                             'investment-projects.show',
                             $locked->id,
@@ -466,12 +495,14 @@ class ProjectAttractionHandoverService
             $previousRejector = User::query()
                 ->with('roleModel:id,name')
                 ->find($locked->attraction_handover_rejected_by);
-            $namedReceiverId = $previousRejector
+            $isAdmin = $user->roleModel?->name === 'superadmin';
+            $namedReceiverId = ! $isAdmin && $previousRejector
                 ?->isTurkistanInvestAttraction()
                 ? $previousRejector->id
                 : null;
 
             $locked->update([
+                'attraction_handover_origin' => $isAdmin ? 'admin' : null,
                 'attraction_handover_to_id' => $namedReceiverId,
                 'attraction_handover_requested_at' => $submittedAt,
                 'attraction_handover_requested_by' => $user->id,
@@ -714,6 +745,7 @@ class ProjectAttractionHandoverService
                 ?->toDateTimeString();
             $submittedAt = now();
             $locked->update([
+                'attraction_handover_origin' => null,
                 'attraction_handover_to_id' => null,
                 'attraction_handover_requested_at' => $submittedAt,
                 'attraction_handover_requested_by' => $user->id,
@@ -895,8 +927,10 @@ class ProjectAttractionHandoverService
         InvestmentProject $project
     ): void {
         $newReceiverId = (int) $project->attraction_handover_to_id;
+        $directAdminReserve = $project->attraction_handover_origin === 'admin'
+            && $project->attraction_handover_to_id === null;
         $wasReassigned = $project->attraction_handover_requested_at
-            && $newReceiverId > 0;
+            && ($newReceiverId > 0 || $directAdminReserve);
         $wasCancelled = ! $project->attraction_handover_requested_at
             && ! $project->attraction_handover_rejected_at;
 
@@ -910,7 +944,8 @@ class ProjectAttractionHandoverService
             $newReceiverId,
             $projectId,
             $projectName,
-            $wasReassigned
+            $wasReassigned,
+            $directAdminReserve
         ): void {
             $pendingRequests = TaskNotification::query()
                 ->where('project_id', $projectId)
@@ -954,10 +989,10 @@ class ProjectAttractionHandoverService
                         ? "«{$projectName}» жобасын қабылдау сұрауы басқа маманға берілді."
                         : "«{$projectName}» жобасын қабылдау сұрауы тоқтатылды.",
                     'action_url' => route(
-                        'attraction-handovers.index',
+                        $directAdminReserve ? 'investment-projects.index' : 'attraction-handovers.index',
                         absolute: false
                     ),
-                    'action_label' => 'Сүйемелдеуді ашу',
+                    'action_label' => $directAdminReserve ? 'Жобаларды ашу' : 'Сүйемелдеуді ашу',
                 ]);
             }
         });
@@ -993,6 +1028,11 @@ class ProjectAttractionHandoverService
         InvestmentProject $project,
         int $recipientId
     ): string {
+        if (User::query()->whereKey($recipientId)
+            ->whereHas('roleModel', fn (Builder $roles) => $roles->where('name', 'superadmin'))->exists()) {
+            return route('investment-projects.show', $project, false);
+        }
+
         return URL::signedRoute(
             'attraction-handovers.index',
             [
@@ -1097,26 +1137,7 @@ class ProjectAttractionHandoverService
 
     private function isDirectionReserveProject(InvestmentProject $project): bool
     {
-        return $project->curators()
-            ->where(
-                'users.invest_sub_role',
-                User::INVEST_SUB_ROLE_TURKISTAN_ATTRACTION
-            )
-            ->whereHas(
-                'roleModel',
-                fn (Builder $role) => $role->where('name', 'invest')
-            )
-            ->exists()
-            || $project->creator()
-                ->where(
-                    'users.invest_sub_role',
-                    User::INVEST_SUB_ROLE_TURKISTAN_ATTRACTION
-                )
-                ->whereHas(
-                    'roleModel',
-                    fn (Builder $role) => $role->where('name', 'invest')
-                )
-                ->exists();
+        return InvestmentProject::query()->whereKey($project->id)->reserveOrigin()->exists();
     }
 
     private function ensureWorkClosed(InvestmentProject $project, string $field): void

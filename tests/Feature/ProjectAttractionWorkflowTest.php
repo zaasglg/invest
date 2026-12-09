@@ -101,7 +101,7 @@ function attractionWorkflowStageDetails(?string $stage): array
     };
 }
 
-test('project create and update accept attraction stages and default omitted legacy values', function (?string $stage) {
+test('admin project stages default legacy values and preserve a pending reserve stage', function (?string $stage) {
     $manager = attractionWorkflowUser('superadmin');
     $existing = attractionWorkflowProject($manager);
     $stagePayload = $stage === null ? [] : [
@@ -128,7 +128,7 @@ test('project create and update accept attraction stages and default omitted leg
         'attraction_stage' => 'agreements',
     ])->assertSessionHasNoErrors()->assertRedirect();
 
-    expect($project->fresh()->attraction_stage)->toBe('agreements');
+    expect($project->fresh()->attraction_stage)->toBe($stage === 'handover' ? 'handover' : 'agreements');
 })->with([null, ...array_keys(ProjectAttractionStages::LABELS)]);
 
 test('project creation and editing reject unknown attraction stages', function () {
@@ -344,14 +344,14 @@ test('switching out of plan clears its stage but preserves and locks attraction 
         ->assertSessionHasNoErrors()->assertRedirect();
     $activity = $project->attractionActivities()->sole();
     $activity->update(['status' => 'completed']);
-    $receiver = attractionWorkflowUser('superadmin');
-    $project->update([
-        'attraction_stage' => 'handover',
-        'attraction_handover_to_id' => $receiver->id,
-        'attraction_handover_requested_at' => now(),
+    $receiver = attractionWorkflowUser('invest', [
+        'invest_sub_role' => User::INVEST_SUB_ROLE_TURKISTAN_ACCOMPANIMENT,
     ]);
-    $this->actingAs($receiver)->post(route('investment-projects.attraction-handover.accept', $project))
-        ->assertRedirect();
+    $this->put(route('investment-projects.update', $project), attractionWorkflowProjectPayload($project, [
+        'attraction_stage' => 'handover',
+    ]))->assertSessionHasNoErrors()->assertRedirect();
+    $this->actingAs($receiver)->post(route('project-reserves.accept', $project))
+        ->assertSessionHasNoErrors()->assertRedirect();
     $this->actingAs($manager);
 
     $this->put(route('investment-projects.update', $project), attractionWorkflowProjectPayload($project, [
@@ -370,7 +370,9 @@ test('switching out of plan clears its stage but preserves and locks attraction 
 
     expect($project->attractionActivities()->count())->toBe(1);
 
-    $this->put(route('investment-projects.update', $project), attractionWorkflowProjectPayload($project))
+    $this->put(route('investment-projects.update', $project), attractionWorkflowProjectPayload($project, [
+        'curator_ids' => [$manager->id],
+    ]))
         ->assertSessionHasNoErrors()->assertRedirect();
 
     expect($project->fresh()->status)->toBe('plan')

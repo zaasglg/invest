@@ -91,6 +91,6 @@ class ProjectReserveController extends Controller
         );
 
         return to_route('project-reserves.index')
-            ->with('success', 'Жоба инвестор тарту бағытына кері қайтарылды.');
+            ->with('success', 'Жоба жіберушіге кері қайтарылды.');
     }
 }

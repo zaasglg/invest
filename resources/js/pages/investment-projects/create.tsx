@@ -225,6 +225,18 @@ export default function Create({
         });
 
     const isPlanned = data.status === 'plan';
+    const hasSupportCurator = investUsers.some(
+        (user) =>
+            user.invest_sub_role === TURKISTAN_INVEST_SUPPORT_SUB_ROLE &&
+            data.curator_ids.includes(user.id.toString()),
+    );
+    const curatorHandoverError =
+        canSelectCurators &&
+        isPlanned &&
+        hasSupportCurator &&
+        data.attraction_stage !== 'handover'
+            ? 'Сүйемелдеу маманы таңдалған. «Сүйемелдеуге беру» кезеңін таңдаңыз немесе кураторлардан сүйемелдеу маманын алып тастаңыз.'
+            : undefined;
 
     const selectedCompany = useMemo(
         () =>
@@ -495,6 +507,12 @@ export default function Create({
                 : investorCountryCode || null,
             attraction_stage:
                 form.status === 'plan' ? form.attraction_stage : null,
+            attraction_handover_to_id:
+                canSelectCurators &&
+                form.status === 'plan' &&
+                form.attraction_stage === 'handover'
+                    ? null
+                    : form.attraction_handover_to_id,
             infrastructure: withDefaultProjectUsedCapacity(form.infrastructure),
         }));
         post(investmentProjects.store.url(), {
@@ -537,6 +555,9 @@ export default function Create({
         if (requiresCuratorSelection && data.curator_ids.length === 0) {
             errors.curator_ids = 'Turkistan Invest кураторын таңдаңыз';
         }
+        if (curatorHandoverError) {
+            errors.curator_ids = curatorHandoverError;
+        }
 
         setValidationErrors(errors);
         return Object.keys(errors).length === 0;
@@ -547,11 +568,17 @@ export default function Create({
             data.infrastructure,
         );
         const errors = getProjectInfrastructureErrors(infrastructure);
+        if (curatorHandoverError) {
+            errors.curator_ids = curatorHandoverError;
+        }
         if (data.status === 'plan')
             Object.assign(
                 errors,
                 attractionStageDetailErrors(data.attraction_stage, data),
             );
+        if (canSelectCurators && data.attraction_stage === 'handover') {
+            delete errors.attraction_handover_to_id;
+        }
 
         if (
             data.status === 'plan' &&
@@ -883,11 +910,27 @@ export default function Create({
                                                                         isChecked
                                                                     ) {
                                                                         setData(
-                                                                            'curator_ids',
-                                                                            [
-                                                                                ...data.curator_ids,
-                                                                                value,
-                                                                            ],
+                                                                            (
+                                                                                previous,
+                                                                            ) => ({
+                                                                                ...previous,
+                                                                                curator_ids:
+                                                                                    [
+                                                                                        ...previous.curator_ids,
+                                                                                        value,
+                                                                                    ],
+                                                                                ...(previous.status ===
+                                                                                    'plan' &&
+                                                                                u.invest_sub_role ===
+                                                                                    TURKISTAN_INVEST_SUPPORT_SUB_ROLE
+                                                                                    ? {
+                                                                                          attraction_stage:
+                                                                                              'handover',
+                                                                                          attraction_handover_to_id:
+                                                                                              '',
+                                                                                      }
+                                                                                    : {}),
+                                                                            }),
                                                                         );
                                                                     } else {
                                                                         setData(
@@ -923,6 +966,13 @@ export default function Create({
                                                     );
                                                 })}
                                             </div>
+                                            <p className="text-xs leading-relaxed text-gray-500">
+                                                Жоспарланған жобаға сүйемелдеу
+                                                маманын таңдасаңыз,
+                                                «Сүйемелдеуге беру» кезеңі
+                                                таңдалып, жоба резервке
+                                                жіберіледі.
+                                            </p>
                                             {(errors.curator_ids ||
                                                 validationErrors.curator_ids) && (
                                                 <span className="text-sm text-red-500">
@@ -1411,6 +1461,7 @@ export default function Create({
                                     stage={data.attraction_stage}
                                     value={data}
                                     users={attractionHandoverUsers}
+                                    directReserve={canSelectCurators}
                                     onChange={(field, value) => {
                                         setData(field, value);
                                         clearErrors(field);

@@ -44,8 +44,10 @@ test('default sequence repair handles a sequence without an ownership link', fun
     User::factory()->count(3)->create();
     $maximumUserId = (int) User::query()->max('id');
 
-    DB::statement('ALTER SEQUENCE public.users_id_seq OWNED BY NONE');
-    DB::statement("SELECT setval('public.users_id_seq', 1, true)");
+    $sequence = DB::scalar("SELECT pg_get_serial_sequence('public.users', 'id')");
+    $quotedSequence = DB::getQueryGrammar()->wrapTable($sequence);
+    DB::statement("ALTER SEQUENCE {$quotedSequence} OWNED BY NONE");
+    DB::scalar('SELECT setval(CAST(? AS regclass), 1, true)', [$sequence]);
 
     expect(
         DB::scalar("SELECT pg_get_serial_sequence('public.users', 'id')")

@@ -23,6 +23,7 @@ import {
     Calendar,
     CircleDollarSign,
     Eye,
+    FileSpreadsheet,
     GripVertical,
     MoveRight,
     Pencil,
@@ -366,6 +367,9 @@ export default function Index({
     }, [projects.data]);
 
     const { url } = usePage();
+    const excelQuery = new URLSearchParams(url.split('?')[1]);
+    excelQuery.delete('page');
+    excelQuery.set('export', 'xlsx');
 
     const sensors = useSensors(
         useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -657,6 +661,18 @@ export default function Index({
                                 </Button>
                             </Link>
                         )}
+                        <Button
+                            asChild
+                            variant="outline"
+                            className="text-slate-600"
+                        >
+                            <a
+                                href={`${investmentProjectsRoutes.index.url()}?${excelQuery}`}
+                            >
+                                <FileSpreadsheet className="h-4 w-4" />
+                                Excel
+                            </a>
+                        </Button>
                         {isSuperAdmin && (
                             <Link href={investmentProjectsRoutes.deleted.url()}>
                                 <Button

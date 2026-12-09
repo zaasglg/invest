@@ -109,7 +109,7 @@ test('nonplanned investor country cannot be changed or cleared by an administrat
     ['suspended', null],
 ]);
 
-test('status transitions preserve country and reject changing it in the same request', function (string $status) {
+test('reserve acceptance preserves country before later operational status transitions', function (string $status) {
     [$administrator, $project, $payload] = investorCountryProjectFixture();
     $payload['status'] = $status;
 
@@ -118,9 +118,34 @@ test('status transitions preserve country and reject changing it in the same req
             ...$payload,
             'investor_country_code' => 'TR',
         ])
-        ->assertSessionHasErrors('investor_country_code');
+        ->assertSessionHasErrors('status');
 
     expect($project->fresh()->status)->toBe('plan')
+        ->and($project->fresh()->investor_country_code)->toBe('CN');
+
+    $this->put(route('investment-projects.update', $project), [
+        ...$payload,
+        'status' => 'plan',
+        'attraction_stage' => 'handover',
+        'investor_country_code' => 'CN',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $support = User::factory()->create([
+        'role_id' => Role::firstOrCreate(['name' => 'invest'], ['display_name' => 'Invest'])->id,
+        'invest_sub_role' => User::INVEST_SUB_ROLE_TURKISTAN_ACCOMPANIMENT,
+        'region_id' => $project->region_id,
+    ]);
+    $this->actingAs($support)->post(route('project-reserves.accept', $project), [
+        'investor_country_code' => 'TR',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    expect($project->fresh()->status)->toBe('implementation')
+        ->and($project->fresh()->investor_country_code)->toBe('CN');
+
+    $this->actingAs($administrator)->put(route('investment-projects.update', $project), [
+        ...$payload,
+        'investor_country_code' => 'TR',
+    ])->assertSessionHasErrors('investor_country_code');
+    expect($project->fresh()->status)->toBe('implementation')
         ->and($project->fresh()->investor_country_code)->toBe('CN');
 
     $this->put(route('investment-projects.update', $project), [
