@@ -6,7 +6,9 @@ use App\Models\ProjectType;
 use App\Models\Region;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\ProjectCompanyService;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
 
 function companyLeadUser(string $role = 'superadmin', ?string $direction = null): User
@@ -143,24 +145,28 @@ test('clearing a planned company name unlinks it without deleting the company or
         ->and(Company::find($companyId))->not->toBeNull();
 });
 
-test('incomplete planned companies block every operational status until their full profile is saved', function (string $status) {
+test('planned companies must be completed before reserve acceptance and later operational status changes', function (string $status) {
     $admin = companyLeadUser();
+    $support = companyLeadUser('invest', User::INVEST_SUB_ROLE_TURKISTAN_ACCOMPANIMENT);
     $region = companyLeadRegion();
     $this->actingAs($admin)->post(route('investment-projects.store'), companyLeadPayload($region, ['company_name' => 'Толықтырылатын компания']))
         ->assertRedirect()->assertSessionHasNoErrors();
     $project = InvestmentProject::sole();
     $type = ProjectType::create(['name' => 'Өндіріс']);
     $payload = companyLeadUpdate($project, [
-        'status' => $status,
+        'attraction_stage' => 'handover',
         'total_investment' => 1000,
         'project_type_ids' => [$type->id],
     ]);
 
     $this->put(route('investment-projects.update', $project), $payload)
+        ->assertRedirect()->assertSessionHasNoErrors();
+    $this->actingAs($support)->post(route('project-reserves.accept', $project))
         ->assertSessionHasErrors('company_id');
-    expect($project->fresh()->status)->toBe('plan');
+    expect($project->fresh()->status)->toBe('plan')
+        ->and($project->fresh()->attraction_handover_accepted_at)->toBeNull();
 
-    $this->put(route('companies.update', $project->company_id), [
+    $this->actingAs($admin)->put(route('companies.update', $project->company_id), [
         'legal_form' => 'too', 'name' => 'Толықтырылатын компания',
         'investor_country_code' => 'CN', 'bin' => '123456789012',
         'registration_date' => '2020-01-01', 'region_id' => $region->id,
@@ -169,7 +175,14 @@ test('incomplete planned companies block every operational status until their fu
         'status' => 'active',
     ])->assertRedirect()->assertSessionHasNoErrors();
 
-    $this->put(route('investment-projects.update', $project), $payload)
+    $this->actingAs($support)->post(route('project-reserves.accept', $project))
+        ->assertRedirect()->assertSessionHasNoErrors();
+    expect($project->fresh()->status)->toBe('implementation')
+        ->and($project->fresh()->attraction_handover_accepted_by)->toBe($support->id);
+
+    $this->actingAs($admin)->put(route('investment-projects.update', $project), companyLeadUpdate($project->refresh(), [
+        'status' => $status,
+    ]))
         ->assertRedirect()->assertSessionHasNoErrors();
     expect($project->fresh()->status)->toBe($status)
         ->and($project->fresh()->investor_country_code)->toBe('CN')
@@ -286,10 +299,18 @@ test('changing a planned company name cannot silently retain the old company on 
         'company_id' => $company->id, 'company_name' => $company->display_name, 'created_by' => $admin->id,
     ]));
 
-    $this->actingAs($admin)->put(route('investment-projects.update', $project), companyLeadUpdate($project, [
-        'status' => 'implementation', 'company_name' => $name,
-        'total_investment' => 1000, 'project_type_ids' => [$type->id],
-    ]))->assertSessionHasErrors('company_id');
+    // The administrator's reserve guard runs before company preparation on an
+    // HTTP status change. Exercise the company invariant itself so the higher
+    // level guard cannot hide a stale company ID/name mismatch regression.
+    try {
+        app(ProjectCompanyService::class)->prepare(companyLeadUpdate($project, [
+            'status' => 'implementation', 'company_name' => $name,
+            'total_investment' => 1000, 'project_type_ids' => [$type->id],
+        ]), $admin, $project);
+        $this->fail('A changed planned company name must not silently retain the old company.');
+    } catch (ValidationException $exception) {
+        expect($exception->errors())->toHaveKey('company_id');
+    }
 
     expect($project->fresh()->status)->toBe('plan')
         ->and($project->fresh()->company_id)->toBe($company->id)

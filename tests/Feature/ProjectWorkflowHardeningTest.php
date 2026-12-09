@@ -223,7 +223,7 @@ test('deleting an unreported roadmap task notifies its assignee', function () {
             ->count())->toBe(1);
 });
 
-test('planning status transitions still count outstanding work but do not require a handover', function () {
+test('administrator planning transitions close outstanding work and use reserve acceptance', function () {
     $admin = hardenedWorkflowUser('superadmin');
     $project = hardenedWorkflowProject($admin, 'plan');
     $activity = $project->attractionActivities()->create([
@@ -233,17 +233,23 @@ test('planning status transitions still count outstanding work but do not requir
     ]);
     $service = app(ProjectAttractionHandoverService::class);
     try {
-        $service->prepare(['status' => 'suspended'], $admin, $project);
-        $this->fail('Pending work must block transition.');
+        $service->prepare(['status' => 'plan', 'attraction_stage' => 'handover'], $admin, $project);
+        $this->fail('Pending work must block reserve submission.');
     } catch (ValidationException $exception) {
-        expect($exception->errors()['status'][0])->toContain('Тексеруді күткен есеп: 1');
+        expect($exception->errors()['attraction_stage'][0])->toContain('Тексеруді күткен есеп: 1');
     }
     $activity->update(['status' => 'completed']);
-    $service->prepare(['status' => 'suspended'], $admin, $project);
-    $project->update(['status' => 'suspended']);
+    $project->update($service->prepare(['status' => 'plan', 'attraction_stage' => 'handover'], $admin, $project));
+    $company = Company::factory()->create(['region_id' => $project->region_id]);
+    $project->update(['company_id' => $company->id]);
+    $service->acceptReserve($admin, $project);
+    $project->refresh();
+    expect($project->status)->toBe('implementation')
+        ->and($project->attraction_handover_accepted_by)->toBe($admin->id);
+    $project->update($service->prepare(['status' => 'suspended', 'attraction_stage' => null], $admin, $project));
     expect($project->fresh()->planning_started_at)->not->toBeNull();
     expect($service->prepare(['status' => 'implementation'], $admin, $project->fresh())['status'])->toBe('implementation');
-    expect($project->fresh()->attraction_handover_accepted_at)->toBeNull();
+    expect($project->fresh()->attraction_handover_accepted_at)->not->toBeNull();
 });
 
 test('only administrator can directly import an existing nonplanned project', function (string $status) {

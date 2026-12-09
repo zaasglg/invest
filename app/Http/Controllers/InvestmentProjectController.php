@@ -20,6 +20,7 @@ use App\Services\ProjectAttractionHistoryService;
 use App\Services\ProjectAttractionReportService;
 use App\Services\ProjectAttractionService;
 use App\Services\ProjectCompanyService;
+use App\Services\ProjectExcelExport;
 use App\Services\ProjectExecutorAssignmentService;
 use App\Services\ProjectPassportSummaryService;
 use App\Services\ProjectProductionService;
@@ -149,7 +150,8 @@ class InvestmentProjectController extends Controller
         if ($isAttraction) {
             $projectsQuery->where('attraction_stage', '!=', 'handover');
         }
-        $investorCountries = $canFilterByInvestorCountry
+        $exportExcel = $request->query('export') === 'xlsx';
+        $investorCountries = $canFilterByInvestorCountry && ! $exportExcel
             ? (clone $projectsQuery)
                 ->whereNotNull('investor_country_code')
                 ->select('investor_country_code')
@@ -275,6 +277,13 @@ class InvestmentProjectController extends Controller
             $projectsQuery->whereDate('end_date', '<=', $filters['end_date_to']);
         }
 
+        if ($exportExcel) {
+            return app(ProjectExcelExport::class)->download(
+                $projectsQuery->orderBy('sort_order')->latest()->orderBy('id'),
+                $user,
+            );
+        }
+
         $statsQuery = clone $projectsQuery;
         $totalProjects = $statsQuery->count();
         $totalInvestment = $statsQuery->sum('total_investment');
@@ -300,7 +309,7 @@ class InvestmentProjectController extends Controller
                 ->count(),
         ];
 
-        $projects = $projectsQuery->orderBy('sort_order', 'asc')->latest()->paginate(15)->withQueryString();
+        $projects = $projectsQuery->orderBy('sort_order')->latest()->orderBy('id')->paginate(15)->withQueryString();
         $projects->getCollection()->each(function ($project) use ($user) {
             $project->setAttribute('can_manage', $this->projectAccess->canManage($user, $project));
             $project->setAttribute('can_delete', $this->projectAccess->canManage($user, $project)
@@ -678,7 +687,8 @@ class InvestmentProjectController extends Controller
             $curatorIds = [auth()->id()];
         }
 
-        if ($isSuperAdmin && $validated['attraction_stage'] === 'handover') {
+        if ($isSuperAdmin && $validated['attraction_stage'] === 'handover'
+            && ! empty($validated['attraction_handover_to_id'])) {
             $curatorIds[] = (int) $validated['attraction_handover_to_id'];
         }
 
@@ -1509,7 +1519,8 @@ class InvestmentProjectController extends Controller
         unset($validated['curator_ids']);
 
         if ($isSuperAdmin && $curatorIds !== null) {
-            if ($validated['attraction_stage'] === 'handover') {
+            if ($validated['attraction_stage'] === 'handover'
+                && ! empty($validated['attraction_handover_to_id'])) {
                 $curatorIds[] = (int) $validated['attraction_handover_to_id'];
             } elseif ($validated['status'] !== 'plan'
                 && $investmentProject->attraction_handover_requested_at
@@ -1560,7 +1571,12 @@ class InvestmentProjectController extends Controller
             );
             $investmentProject->setRawAttributes($lockedProject->getAttributes(), true);
             $investmentProject->unsetRelations();
-            $validated = app(ProjectAttractionHandoverService::class)->prepare($validated, auth()->user(), $lockedProject);
+            $handoverData = $validated;
+            if ($curatorIds !== null) {
+                $handoverData['curator_ids'] = $curatorIds;
+            }
+            $validated = app(ProjectAttractionHandoverService::class)->prepare($handoverData, auth()->user(), $lockedProject);
+            unset($validated['curator_ids']);
 
             $validated = app(ProjectCompanyService::class)->prepare($validated, auth()->user(), $lockedProject);
 

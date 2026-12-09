@@ -265,13 +265,14 @@ test('planned edits and later status changes preserve optional operational data'
 
     $this->actingAs($manager)->put(route('investment-projects.update', $project), $payload)
         ->assertSessionHasNoErrors()->assertRedirect();
-    $receiver = planningFlowUser();
+    $receiver = planningFlowUser('invest');
+    $receiver->update(['invest_sub_role' => User::INVEST_SUB_ROLE_TURKISTAN_ACCOMPANIMENT]);
     $this->put(route('investment-projects.update', $project), [
         ...$payload,
         'attraction_stage' => 'handover',
         'attraction_handover_to_id' => $receiver->id,
     ])->assertSessionHasNoErrors()->assertRedirect();
-    $this->actingAs($receiver)->post(route('investment-projects.attraction-handover.accept', $project))
+    $this->actingAs($receiver)->post(route('project-reserves.accept', $project))
         ->assertRedirect();
     $this->actingAs($manager);
     $this->put(route('investment-projects.update', $project), [
@@ -290,8 +291,8 @@ test('planned edits and later status changes preserve optional operational data'
         ->and($project->total_investment)->toBe('3500000000.50');
 });
 
-test('special attraction stages require their own metadata', function (string $stage, string $field) {
-    $manager = planningFlowUser();
+test('nonadmin special attraction stages require their own metadata', function (string $stage, string $field) {
+    $manager = planningFlowUser('invest');
     $project = planningFlowProject($manager);
 
     $this->actingAs($manager)->put(route('investment-projects.update', $project), planningFlowPayload($project, [
@@ -306,7 +307,7 @@ test('special attraction stages require their own metadata', function (string $s
 ]);
 
 test('decline reasons and pause dates remain in history after status changes', function (string $stage, string $field, string $value) {
-    $manager = planningFlowUser();
+    $manager = planningFlowUser('invest');
     $project = planningFlowProject($manager);
 
     $this->actingAs($manager)->put(route('investment-projects.update', $project), planningFlowPayload($project, [
@@ -325,8 +326,8 @@ test('decline reasons and pause dates remain in history after status changes', f
     'temporary pause' => ['paused', 'attraction_resume_on', '2027-01-15'],
 ]);
 
-test('optional handover is accepted only by its receiver and its history survives execution', function () {
-    $manager = planningFlowUser();
+test('nonadmin named handover is accepted only by its receiver and its history survives execution', function () {
+    $manager = planningFlowUser('invest');
     $receiver = planningFlowUser();
     $other = planningFlowUser();
     $project = planningFlowProject($manager);
@@ -359,7 +360,7 @@ test('optional handover is accepted only by its receiver and its history survive
 });
 
 test('handover refuses self assignment and foreign receivers then resets acceptance on reassignment', function () {
-    $manager = planningFlowUser();
+    $manager = planningFlowUser('invest');
     $receiver = planningFlowUser();
     $newReceiver = planningFlowUser();
     $foreign = planningFlowUser('invest');
@@ -392,8 +393,8 @@ test('handover refuses self assignment and foreign receivers then resets accepta
         ->assertForbidden();
 });
 
-test('a pending handover survives suspension and does not prevent returning to implementation', function () {
-    $manager = planningFlowUser();
+test('a nonadmin pending handover survives suspension and does not prevent returning to implementation', function () {
+    $manager = planningFlowUser('invest');
     $receiver = planningFlowUser();
     $project = planningFlowProject($manager);
 
@@ -419,7 +420,7 @@ test('a pending handover survives suspension and does not prevent returning to i
         ->and($project->fresh()->attraction_handover_accepted_at)->toBeNull();
 });
 
-test('authorized curators can change planned status directly without a handover', function (string $role, string $status) {
+test('other authorized curators can change planned status directly without a handover', function (string $role, string $status) {
     $manager = planningFlowUser($role);
     $project = planningFlowProject($manager);
 
@@ -436,7 +437,7 @@ test('authorized curators can change planned status directly without a handover'
     expect($log->user_id)->toBe($manager->id)
         ->and(data_get($log->properties, 'changes.status.old'))->toBe('plan')
         ->and(data_get($log->properties, 'changes.status.new'))->toBe($status);
-})->with(['superadmin', 'invest'])->with(['implementation', 'launched', 'suspended']);
+})->with(['invest'])->with(['implementation', 'launched', 'suspended']);
 
 test('direct status changes preserve pending handover metadata without fabricating acceptance', function (string $status) {
     $manager = planningFlowUser('invest');

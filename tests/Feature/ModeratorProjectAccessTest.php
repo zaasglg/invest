@@ -513,8 +513,9 @@ test('rating stays global while project links follow viewer access', function ()
             ) {
                 $tasksById = collect($tasks)->keyBy('id');
 
-                return $tasksById->count() === 2
-                    && ! $tasksById[$turkistanTask->id]['can_view_project']
+                return $tasksById->count() === 1
+                    && ! $tasksById->has($turkistanTask->id)
+                    && $tasksById->has($aeaTask->id)
                     && $tasksById[$aeaTask->id]['can_view_project'];
             }));
 });

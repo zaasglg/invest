@@ -277,6 +277,21 @@ export default function Edit({
         });
 
     const isPlanned = data.status === 'plan';
+    const requiresReserveAcceptance = Boolean(
+        isSuperAdmin && project.status === 'plan',
+    );
+    const hasSupportCurator = investUsers.some(
+        (user) =>
+            user.invest_sub_role === TURKISTAN_INVEST_SUPPORT_SUB_ROLE &&
+            data.curator_ids.includes(user.id.toString()),
+    );
+    const curatorHandoverError =
+        isSuperAdmin &&
+        isPlanned &&
+        hasSupportCurator &&
+        data.attraction_stage !== 'handover'
+            ? 'Сүйемелдеу маманы таңдалған. «Сүйемелдеуге беру» кезеңін таңдаңыз немесе кураторлардан сүйемелдеу маманын алып тастаңыз.'
+            : undefined;
 
     const selectedCompany = useMemo(
         () =>
@@ -559,6 +574,12 @@ export default function Edit({
                 : investorCountryCode || null,
             attraction_stage:
                 form.status === 'plan' ? form.attraction_stage : null,
+            attraction_handover_to_id:
+                isSuperAdmin &&
+                form.status === 'plan' &&
+                form.attraction_stage === 'handover'
+                    ? null
+                    : form.attraction_handover_to_id,
             infrastructure: withDefaultProjectUsedCapacity(form.infrastructure),
         }));
         put(investmentProjects.update.url(project.id), {
@@ -574,6 +595,9 @@ export default function Edit({
         }
         if (!data.region_id) {
             errors.region_id = 'Ауданды таңдаңыз';
+        }
+        if (curatorHandoverError) {
+            errors.curator_ids = curatorHandoverError;
         }
         if (!isPlanned && data.project_type_ids.length === 0) {
             errors.project_type_ids = 'Кемінде бір жоба түрін таңдаңыз';
@@ -609,11 +633,17 @@ export default function Edit({
             data.infrastructure,
         );
         const errors = getProjectInfrastructureErrors(infrastructure);
+        if (curatorHandoverError) {
+            errors.curator_ids = curatorHandoverError;
+        }
         if (data.status === 'plan' && !isReserveProject)
             Object.assign(
                 errors,
                 attractionStageDetailErrors(data.attraction_stage, data),
             );
+        if (isSuperAdmin && data.attraction_stage === 'handover') {
+            delete errors.attraction_handover_to_id;
+        }
 
         if (
             data.status === 'plan' &&
@@ -794,11 +824,13 @@ export default function Edit({
                                     value={data.status}
                                     disabled={
                                         isAttractionDirection ||
-                                        isReserveProject
+                                        isReserveProject ||
+                                        requiresReserveAcceptance
                                     }
                                     plannedOnly={
                                         isAttractionDirection ||
-                                        isReserveProject
+                                        isReserveProject ||
+                                        requiresReserveAcceptance
                                     }
                                     operationalOnly={
                                         isAccompanimentDirection &&
@@ -827,6 +859,14 @@ export default function Edit({
                                         errors.status || validationErrors.status
                                     }
                                 />
+                                {requiresReserveAcceptance && (
+                                    <p className="text-sm text-gray-500">
+                                        «Сүйемелдеуге беру» кезеңін таңдаңыз.
+                                        Жоба алдымен «Резервтерге» түседі;
+                                        қабылданғаннан кейін ғана «Іске асыру»
+                                        мәртебесіне өтеді.
+                                    </p>
+                                )}
                                 {/* Жоба атауы және Компания - 2 column */}
                                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                                     <div className="flex flex-col gap-2">
@@ -955,11 +995,30 @@ export default function Edit({
                                                             ) => {
                                                                 if (isChecked) {
                                                                     setData(
-                                                                        'curator_ids',
-                                                                        [
-                                                                            ...data.curator_ids,
-                                                                            value,
-                                                                        ],
+                                                                        (
+                                                                            previous,
+                                                                        ) => ({
+                                                                            ...previous,
+                                                                            curator_ids:
+                                                                                [
+                                                                                    ...previous.curator_ids,
+                                                                                    value,
+                                                                                ],
+                                                                            ...((previous.status ===
+                                                                                'plan' ||
+                                                                                project.status ===
+                                                                                    'plan') &&
+                                                                            u.invest_sub_role ===
+                                                                                TURKISTAN_INVEST_SUPPORT_SUB_ROLE
+                                                                                ? {
+                                                                                      status: 'plan',
+                                                                                      attraction_stage:
+                                                                                          'handover',
+                                                                                      attraction_handover_to_id:
+                                                                                          '',
+                                                                                  }
+                                                                                : {}),
+                                                                        }),
                                                                     );
                                                                 } else {
                                                                     setData(
@@ -995,6 +1054,12 @@ export default function Edit({
                                                 );
                                             })}
                                         </div>
+                                        <p className="text-xs leading-relaxed text-gray-500">
+                                            Жоспарланған жобаға сүйемелдеу
+                                            маманын таңдасаңыз, «Сүйемелдеуге
+                                            беру» кезеңі таңдалып, жоба резервке
+                                            жіберіледі.
+                                        </p>
                                         {errors.curator_ids && (
                                             <span className="text-sm text-red-500">
                                                 {errors.curator_ids}
@@ -1507,6 +1572,7 @@ export default function Edit({
                                     stage={data.attraction_stage}
                                     value={data}
                                     users={attractionHandoverUsers}
+                                    directReserve={isSuperAdmin}
                                     onChange={(field, value) => {
                                         setData(field, value);
                                         clearErrors(field);

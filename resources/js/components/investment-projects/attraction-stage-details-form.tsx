@@ -1,4 +1,5 @@
 import InputError from '@/components/input-error';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -22,6 +23,7 @@ interface Props {
     onChange: (field: keyof AttractionStageDetailsValue, value: string) => void;
     users?: { id: number; full_name: string }[];
     errors?: Partial<Record<string, string>>;
+    directReserve?: boolean;
 }
 
 export default function AttractionStageDetailsForm({
@@ -30,6 +32,7 @@ export default function AttractionStageDetailsForm({
     onChange,
     users = [],
     errors = {},
+    directReserve = false,
 }: Props) {
     if (!['handover', 'declined', 'paused'].includes(stage)) return null;
 
@@ -42,7 +45,17 @@ export default function AttractionStageDetailsForm({
                       ? 'Инвестордың бас тартуы'
                       : 'Уақытша тоқтату'}
             </h3>
-            {stage === 'handover' && (
+            {stage === 'handover' && directReserve && (
+                <Alert>
+                    <AlertDescription>
+                        Жоба сүйемелдеу бағытының «Резервтер» бөліміне
+                        жіберіледі. Сүйемелдеу мамандары оны қарап, қабылдайды
+                        немесе себебін жазып кері қайтарады. Қабылданғанша жоба
+                        «Жоспарлау» мәртебесінде қалады.
+                    </AlertDescription>
+                </Alert>
+            )}
+            {stage === 'handover' && !directReserve && (
                 <div
                     data-form-field="attraction_handover_to_id"
                     className="space-y-2"

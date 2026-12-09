@@ -151,7 +151,7 @@ class InvestmentProjectAccessService
 
         return InvestmentProject::query()
             ->active()
-            ->curatedByTurkistanInvest()
+            ->reserveOrigin()
             ->whereKey($project->id)
             ->where('status', 'plan')
             ->where('attraction_stage', 'handover')
